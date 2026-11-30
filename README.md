@@ -1,0 +1,110 @@
+# agent-traj-bench
+
+从真实 AI 编程轨迹里切出来的可验证修复任务。每道题来自一次真实的「AI 写错 → 评审指出 → 修复」：工作区是修复前的代码，隐藏测试取自修复提交，另附参考解。种子集，目前 2 道题。
+
+Verifiable repair tasks mined from real AI coding sessions. Each task ships a pre-fix workspace, the hidden tests from the real fix commit, a reference patch, and a verifier. Seed set: 2 tasks.
+
+## 不是什么
+
+- 不是模型排行榜。只有 2 道题、每题 1–3 次干净 agent 实跑，单次结果有随机性。
+- 不是「猜谜」。隐藏测试和参考解都放在仓库里，题面写明了要修什么；「隐藏」靠评分时才把测试注入工作区来保证，不靠保密。
+- 不是匿名数据。题面和代码来自作者自己的项目（alpha-lab、ReJev），许可见下。
+
+## 目录
+
+```
+tasks/<id>/
+  TASK.md            题面
+  REVIEW-round2.md   评审单（部分题有，属于题面的一部分）
+  public/            修复前的工作区，交给被测 agent
+  private/
+    hidden/          隐藏测试，评分时注入工作区副本
+    oracle.patch     参考解，只含产品代码
+    run_verifier.sh  评分器：注入隐藏测试并运行，退出码即判分
+  meta.json          来源提交、基准结果、已知跳过项
+scripts/
+  selfcheck.sh       逐题自检：public 上应失败，打上 oracle 应通过
+  run_task.sh        用 Codex 沙箱跑一道题并评分
+  scan_release.py    发布前扫描本机路径、邮箱、疑似密钥
+  build_dataset.py   生成 dataset/tasks.jsonl
+validation/
+  results.json       干净 agent 的实跑记录（含改动统计与评语）
+  patches/           agent 的改动原文（去掉临时路径）
+dataset/
+  tasks.jsonl        一行一题，供 HuggingFace datasets 加载
+  README.md          数据集卡片
+```
+
+## 快速开始
+
+需要 Python 3.11/3.12、[uv](https://docs.astral.sh/uv/)；`run_task.sh` 还需要 `codex` CLI 和网络（装依赖）。
+
+自检（父提交红、参考解绿）：
+
+```bash
+bash scripts/selfcheck.sh
+```
+
+跑一道题（agent 在临时工作区里动手，评分器在沙箱外执行）：
+
+```bash
+bash scripts/run_task.sh tasks/02-rejev-analysis-guardrails run-01
+```
+
+退出码：
+
+| 码 | 含义 |
+|---|---|
+| 0 | 通过：隐藏测试全绿，且回归项全绿 |
+| 1 | 未通过：隐藏测试或回归项有失败 |
+| 2 | 用法错误，或该 run-id 已存在（不覆盖） |
+| 3 | 没跑完（依赖装不上、agent 中断），**不评分** |
+
+实跑产物写到 `runs/<题号>/<run-id>/`（已被 `.gitignore` 忽略）：`agent.jsonl` 是 agent 事件流，`last-message.txt` 是它的收尾说明，`changes.diff` 是工作区差异，`verifier.log` 是评分器输出。
+
+## 题目
+
+| 题号 | 内容 | 类别 | 难度 | 隐藏测试 | 回归 | 基线（修复前） |
+|---|---|---|---|---|---|---|
+| `01-afm-registration-gate` | afm 候选登记：关键字参数被误判为字段 | cli/静态分析 | 低—中 | 9 | 233 | 3 failed, 6 passed |
+| `02-rejev-analysis-guardrails` | ReJev 分析护栏：大小写绕过、行序敏感、裸异常 | 数值确定性/文件系统安全 | 中—高 | 24 | — | 2 failures, 1 error |
+
+每题的环境依赖见 `private/run_verifier.sh` 原文；`run_task.sh` 会给 agent 预装同样的依赖。
+
+## 验证
+
+`validation/results.json` 记录了每次干净 agent 实跑：用哪个包（未发布的完整快照 / 本仓库的发布包）、结果、改了哪些文件、token 用量，以及人工评语（例如 01 第一次评分为何判为验证器误杀并放宽了哪条断言）。
+
+`validation/patches/` 是 agent 的改动原文。每份补丁都打到本仓库 `tasks/<id>/public/` 的干净副本上重跑过评分器，结论与实跑记录一致；补丁是完整文件，不依赖实跑时的代码。
+
+这些补丁也说明评分器不只认参考解：01 的 agent 解与参考解差 31 行，02 差 104 行，都通过了。
+
+## 数据集
+
+`dataset/tasks.jsonl` 一行一题，包含题面、工作区文件、隐藏测试、参考解、评分器、基线、验证记录与许可。字段说明见 `dataset/README.md`。重建：
+
+```bash
+uv run --no-project python scripts/build_dataset.py
+```
+
+HuggingFace 上的同一份数据：[`joe-q/agent-traj-bench`](https://huggingface.co/datasets/joe-q/agent-traj-bench)（数据集）。
+
+## 来源与许可
+
+- 01：来源项目 `alpha-lab`，切点 `9e74f71`（2026-09-24，修复前最后一次改动 `src/afm/registration.py` 的提交；该文件与修复父提交 `054c455` 字节相同），修复提交 `8bc6356`（2026-11-27）。
+- 02：来源项目 `ReJev`，切点 `211f035`（2026-11-05，即修复提交的父提交），修复提交 `6489aab`（2026-11-05）。
+
+代码（`scripts/`、`tasks/*/public`、`tasks/*/private`）采用 MIT；题面、`meta.json`、`validation/`、`dataset/` 采用 CC BY 4.0。详见 `LICENSE` 与 `LICENSE-DATA`。两个来源项目都是作者本人的项目，发布文件截至切点没有其他人的提交。
+
+## 局限与已知问题
+
+- **题少、实跑次数少**：2 道题，每题 1–3 次，不足以给模型排名，只够展示格式与验证方式。
+- **题面是中文**，代码注释和标识符是英文。
+- **01 的工作区比修复前旧两个月**：为了避开与本题无关的仓库演进，切在修复前最后一次改动目标文件的提交；`tests/` 里有一部分用例在动手前就是红的（依赖网络、`.git` 或未随包发布的目录），题面附带的 `ENVIRONMENT.md` 已明确告知 agent 不要把既有失败算成回归，评分器也只跑隐藏测试和 233 条登记相关回归。
+- **02 有一条用例依赖大小写不敏感文件系统**：`test_output_guard_case_insensitive_fs` 在 macOS APFS 默认卷上真实执行，在多数 Linux CI 上会 skip；`meta.json` 已注明。
+- **单次实跑有随机性**：agent 的改动路径不固定，同一道题不同次可能通过也可能漏项（未发布的 03 两次实跑就一次 7 失败、一次 8 失败）。
+- **答案公开**：参考解和隐藏测试都在仓库里。如果拿它评测，模型不应能看到本仓库。
+
+## 未发布的一道题
+
+`03-engweaver-forwarder`（转发层并发/HTTP 协议，84 条隐藏测试）已打包并验证，但来源项目涉及比赛规则，作者确认前不发布。

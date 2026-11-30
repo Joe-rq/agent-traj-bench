@@ -1,0 +1,90 @@
+diff --git a/src/analysis/shift_analysis.py b/src/analysis/shift_analysis.py
+--- a/src/analysis/shift_analysis.py
++++ b/src/analysis/shift_analysis.py
+@@ -97,6 +97,25 @@
+     raise RuntimeError(msg)
+ 
+ 
++def _same_path(left: Path, right: Path) -> bool:
++    """已有路径按文件系统身份比较；新路径保守地合并大小写变体。
++
++    samefile 覆盖大小写不敏感卷、符号链接和硬链接。目标尚未创建时，
++    逐级比较文件名，直到能用已有祖先的身份锚定，避免只靠 resolve 字符串。
++    """
++    left, right = left.resolve(), right.resolve()
++    if left == right:
++        return True
++    try:
++        return left.samefile(right)
++    except FileNotFoundError:
++        if left.name.casefold() != right.name.casefold():
++            return False
++        if left.parent == left or right.parent == right:
++            return False
++        return _same_path(left.parent, right.parent)
++
++
+ def math_log(p: float) -> float:
+     if not (0.0 < p <= 1.0 + 1e-12):
+         _reject(f"p_gold 越界或下溢（{p!r}）——数值异常，fail-closed")
+@@ -351,16 +370,17 @@
+ 
+     by_id = {arm: {r["id"]: r for r in rows}
+              for arm, rows in nll_rows_by_arm.items()}
+-    base_ids = [r["id"] for r in nll_rows_by_arm["base-c0"]]
++    # 固定求和次序（包括族内聚合），使任意臂重排后 point/CI 逐位相同。
++    base_ids = sorted(by_id["base-c0"])
+     for arm, m in by_id.items():
+         if set(m) != set(by_id["base-c0"]):
+             _reject(f"温度附读数 {arm} 评分 id 集与 base 不等——无法按 id 配对")
+     T_base = FROZEN_TEMPERATURES["base-c0"]
+     base_nll_T = row_nll_T([by_id["base-c0"][i] for i in base_ids], T_base)
+-    groups = [r["group_id"] for r in nll_rows_by_arm["base-c0"]]
++    groups = [by_id["base-c0"][i]["group_id"] for i in base_ids]
+     out = {}
+     for arm in TUNED_ARMS:
+-        arm_rows = [by_id[arm][i] for i in base_ids]  # base id 序对齐
++        arm_rows = [by_id[arm][i] for i in base_ids]  # 固定 id 序对齐
+         arm_nll_T = row_nll_T(arm_rows, FROZEN_TEMPERATURES[arm])
+         diff = arm_nll_T - base_nll_T
+         boot = M.cluster_bootstrap_mean(diff, groups,
+@@ -550,7 +570,10 @@
+     # 置换 manifest 链锚定（R1 deepseek P2-2，沿 permute_shift.verify_perm_manifest
+     # 语义）：authority SHA 锚当前 010-shift-manifest；每轴 source_sha256 锚源集
+     # 实测 SHA；置换 SHA ≠ 源 SHA（假置换防）。
+-    perm_auth = (perm_manifest.get("authority_manifest") or {}).get("sha256")
++    authority = perm_manifest.get("authority_manifest")
++    if not isinstance(authority, dict):
++        _reject("010-shift-perm-manifest 缺 authority_manifest（须为 dict）")
++    perm_auth = authority.get("sha256")
+     if perm_auth != sha_file(shift_path):
+         _reject(f"010-shift-perm-manifest authority_manifest.sha256 "
+                 f"{str(perm_auth)[:16]}… ≠ 当前 010-shift-manifest "
+@@ -563,7 +586,10 @@
+             records_dir, axis, permuted=False, shift_manifest=shift_manifest,
+             perm_manifest=perm_manifest)
+         pm_key = f"records/shift_{axis}_permuted.jsonl"
+-        pm_entry = perm_manifest["files"][pm_key]
++        pm_files = perm_manifest.get("files")
++        pm_entry = pm_files.get(pm_key) if isinstance(pm_files, dict) else None
++        if not isinstance(pm_entry, dict):
++            _reject(f"{pm_key} 不在 perm manifest files（须为 dict 条目）")
+         if pm_entry.get("source_manifest_key") != f"records/shift_{axis}.jsonl" \
+                 or pm_entry.get("source_sha256") != rec_sha[axis]:
+             _reject(f"{pm_key} 的 source_manifest_key/source_sha256 与源集实测"
+@@ -716,12 +742,12 @@
+     for flag, out in (("--out-json", out_json), ("--out-md", out_md)):
+         resolved = out.resolve()
+         for p in protected:
+-            if resolved == p.resolve():
++            if _same_path(resolved, p):
+                 _reject(f"{flag} 不得指向输入权威件 {p}（防覆写）")
+         for d in protected_dirs:
+-            if resolved.is_relative_to(d.resolve()):
++            if any(_same_path(parent, d) for parent in (resolved, *resolved.parents)):
+                 _reject(f"{flag} 不得指向输入目录内（{d}，防覆写评分/records）")
+-    if out_json.resolve() == out_md.resolve():
++    if _same_path(out_json, out_md):
+         _reject("--out-json 与 --out-md 不得同一路径")
+     out_json.parent.mkdir(parents=True, exist_ok=True)
+     out_json.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n",

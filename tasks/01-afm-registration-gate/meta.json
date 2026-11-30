@@ -1,0 +1,43 @@
+{
+  "id": "01-afm-registration-gate",
+  "title": "afm 候选登记：关键字参数被误判为字段",
+  "status": "released",
+  "source": {
+    "project": "alpha-lab",
+    "cut_commit": "9e74f7194c85",
+    "fix_commit": "8bc635616177",
+    "fix_commit_date": "2026-11-27",
+    "cut_commit_date": "2026-09-24"
+  },
+  "task": {
+    "instruction": "TASK.md",
+    "workspace": "public/",
+    "deliverable": "修改 src/afm/registration.py（或等价位置），使关键字参数名不参与字段核验，且 == 两侧、幻觉字段、数字误切等边界不回归"
+  },
+  "verifier": {
+    "command": "bash private/run_verifier.sh [workspace]",
+    "hidden_test": "private/hidden/tests/test_registration_keyword_args.py（9 个用例；test_keyword_argument_is_not_a_field 已放宽为「关键字参数名可保留可丢弃」）",
+    "pass_criteria": "9 passed",
+    "known_skips": [
+      "test_dry_run_accepts_bucket_expression 被 -k 排除：它依赖 fix 提交之后才有的 CLI --source skill_designed，不属于本题范围"
+    ],
+    "regression": "tests/test_candidate_cli.py + test_identity.py + test_design_space.py + test_datafields.py（233 条，排除 2 个依赖真实仓库 .git 的用例）"
+  },
+  "oracle": {
+    "patch": "private/oracle.patch",
+    "apply": "git apply -p1 private/oracle.patch"
+  },
+  "baseline": {
+    "prefix_result": "3 failed, 6 passed, 1 deselected（切点 9e74f71：修复前最后一次改动 registration.py 的提交；该文件在切点与修复父提交 054c455 下字节相同）",
+    "fix_result": "9 passed + 233 regression passed（修复提交 8bc6356）",
+    "measured_at": "2026-11-29"
+  },
+  "difficulty_hypothesis": "低—中。改动只有一处正则，但 == 与 = 的区分、字段名含数字（pv13_1l_scibr）、函数调用名分流三个边界容易翻车；适合做 batch 的地板线/校准题。",
+  "leakage": "public 快照中无本题修复说明；state/changelog 与 skills 文档在父提交尚不含该修复。",
+  "risks": [
+    "隐藏测试的 test_keyword_argument_is_not_a_field 已放宽为「关键字参数名可保留可丢弃」，避免对内部返回列表的过度约束",
+    "若被测 agent 直接改测试，verifier 会用隐藏副本覆盖同名测试；01 的隐藏测试是新增文件，改其他测试不影响评分"
+  ],
+  "category": "cli/static-analysis",
+  "difficulty": "low-medium"
+}

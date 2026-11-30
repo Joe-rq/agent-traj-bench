@@ -1,0 +1,15 @@
+数据集许可 / Data license
+=========================
+
+本仓库作为数据集发布的部分——各题的题面（`tasks/*/TASK.md`、`REVIEW-*.md`）、
+`tasks/*/meta.json`、`dataset/`、`validation/`——采用
+Creative Commons Attribution 4.0 International（CC BY 4.0）。
+
+完整条款：https://creativecommons.org/licenses/by/4.0/legalcode
+
+You are free to share and adapt this material for any purpose, including
+commercially, as long as you give appropriate credit, provide a link to the
+license, and indicate if changes were made.
+
+The code in this repository — `scripts/` and everything under `tasks/*/public/`
+and `tasks/*/private/` — is licensed under the MIT License; see `LICENSE`.

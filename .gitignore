@@ -1,0 +1,8 @@
+# 实跑产物（工作区副本、agent 轨迹）
+runs/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

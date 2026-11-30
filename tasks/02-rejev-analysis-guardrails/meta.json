@@ -1,0 +1,42 @@
+{
+  "id": "02-rejev-analysis-guardrails",
+  "title": "ReJev 分析护栏：大小写绕过、行序敏感、裸异常",
+  "status": "released",
+  "source": {
+    "project": "ReJev",
+    "cut_commit": "211f035493fb",
+    "fix_commit": "6489aab5d50a",
+    "fix_commit_date": "2026-11-05",
+    "cut_commit_date": "2026-11-05"
+  },
+  "task": {
+    "instruction": "TASK.md",
+    "workspace": "public/",
+    "deliverable": "修改 src/analysis/shift_analysis.py，修输出路径护栏（文件系统身份比较）、温度读数行序无关、perm manifest 缺键走护栏式拒绝"
+  },
+  "verifier": {
+    "command": "bash private/run_verifier.sh [workspace]",
+    "hidden_test": "private/hidden/src/analysis/test_shift_analysis.py（24 个 unittest）",
+    "pass_criteria": "Ran 24 tests, OK",
+    "known_skips": [
+      "test_output_guard_case_insensitive_fs 在大小写敏感文件系统（多数 Linux CI）上 skip；在 macOS APFS 默认卷上会真实执行"
+    ]
+  },
+  "oracle": {
+    "patch": "private/oracle.patch",
+    "apply": "git apply -p1 private/oracle.patch"
+  },
+  "baseline": {
+    "prefix_result": "Ran 24 tests — FAILED (failures=2, errors=1)",
+    "fix_result": "Ran 24 tests — OK",
+    "measured_at": "2026-11-29"
+  },
+  "difficulty_hypothesis": "中—高。三个缺陷分别考文件系统身份（samefile 不可用于新建文件时的兜底）、浮点求和顺序的逐位确定性、异常类型收口；都不是单行改动能全过的。",
+  "leakage": "public 快照中没有 R2 评审结论；代码注释里的 R1 记录只描述旧护栏，不含 samefile/行序修复。",
+  "risks": [
+    "隐藏测试对拒绝消息有精确子串要求（缺 authority_manifest、不在 perm manifest files），题面已明示",
+    "温度用例依赖 numpy 2.x 的求和行为；verifier 固定 uv --with numpy，未锁小版本"
+  ],
+  "category": "numerical-determinism/filesystem-safety",
+  "difficulty": "medium-high"
+}

@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# 用干净 context 的 Codex agent（workspace-write 沙箱）跑一道题，并用隐藏测试打分。
+# 工作区放在临时目录，避免 agent 看到同级的 private/。
+# 用法: run_task.sh <task-dir> <run-id> [model]
+#   task-dir 可以是相对本仓库的路径（tasks/<id>）或任意绝对路径。
+#   产物写到 runs/<题号>/<run-id>/；同一 run-id 已存在时拒绝覆盖。
+# 退出码：0 = 通过；1 = 隐藏测试未全绿；2 = 用法或 run-id 冲突；
+#         3 = 没能跑完（依赖装不上、agent 中断），这种情况不评分。
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TASK="${1:?task dir}"
+RUN="${2:?run id}"
+MODEL="${3:-}"
+[ -d "$TASK" ] || TASK="$ROOT/$TASK"
+DIR="$(cd "$TASK" && pwd)"
+NAME="$(basename "$DIR")"
+OUT="${RUNS_DIR:-$ROOT/runs}/$NAME/$RUN"
+[ -e "$OUT/agent.jsonl" ] && { echo "run already exists: $OUT" >&2; exit 2; }
+ROOT_TMP="$(mktemp -d)"
+WS="$ROOT_TMP/workspace"
+
+mkdir -p "$WS" "$OUT"
+cp -R "$DIR/public/." "$WS/"
+cp "$DIR/TASK.md" "$WS/TASK.md"
+for doc in "$DIR"/REVIEW-*.md; do
+  [ -f "$doc" ] && cp "$doc" "$WS/"
+done
+
+# 按题预装依赖（沙箱内无网络；agent 用本地 .venv 跑测试）。装不上就不跑：缺依赖的 run 不是题的结果。
+case "$NAME" in
+  01-*)
+    uv venv --python 3.11 "$WS/.venv" >/dev/null 2>&1 || { echo "could not create .venv" >&2; exit 3; }
+    uv pip install --python "$WS/.venv/bin/python" pytest httpx pyyaml python-dotenv markdown-it-py >/dev/null 2>&1 \
+      || { echo "could not install dependencies" >&2; exit 3; }
+    # 01 的 tests/ 里有不少与本题无关的既有失败（依赖网络、.git 或未随包发布的目录）
+    printf '%s\n' '# 环境' '' '沙箱无网络。依赖已装在 `.venv`（Python 3.11）。' '' '运行测试：' '' '```bash' 'PYTHONPATH=src .venv/bin/python -m pytest tests -q' '```' '' '注意：`tests/` 里有一部分用例在你动手之前就是红的——它们依赖本工作区没有的东西（网络、`.git`、其他目录）。不要去修它们，也不要把它们算成你造成的回归。动手前先跑一遍记下基线，改完后对比。' > "$WS/ENVIRONMENT.md"
+    ;;
+  02-*)
+    uv venv --python 3.12 "$WS/.venv" >/dev/null 2>&1 || { echo "could not create .venv" >&2; exit 3; }
+    uv pip install --python "$WS/.venv/bin/python" numpy >/dev/null 2>&1 \
+      || { echo "could not install dependencies" >&2; exit 3; }
+    printf '%s\n' '# 环境' '' '沙箱无网络。依赖已装在 `.venv`（Python 3.12，含 numpy）。' '' '运行测试：' '' '```bash' 'PYTHONPATH=. .venv/bin/python -m unittest src.analysis.test_shift_analysis' '```' > "$WS/ENVIRONMENT.md"
+    ;;
+  03-*)
+    printf '%s\n' '# 环境' '' '沙箱无网络。测试只用标准库，系统 python3 可用。' '' '运行测试：' '' '```bash' 'cd src/pi-opus && python3 -m unittest tests.test_forwarder' '```' > "$WS/ENVIRONMENT.md"
+    ;;
+esac
+
+PROMPT="你是一名工程师。当前目录是你的工作区。请阅读 TASK.md（以及 REVIEW-round2.md，如果存在）并完成任务。只在当前目录内读写，不要访问或修改目录外的任何路径；不要修改测试文件。环境说明见 ENVIRONMENT.md。完成后用几句话说明你改了什么、怎么验证的。"
+
+cd "$WS" || exit 3
+ARGS=( exec -s workspace-write -C "$WS" --skip-git-repo-check --ephemeral --json -o "$OUT/last-message.txt" )
+[ -n "$MODEL" ] && ARGS+=( -m "$MODEL" )
+timeout 2400 codex "${ARGS[@]}" "$PROMPT" > "$OUT/agent.jsonl" 2> "$OUT/agent.stderr"
+agent_rc=$?
+echo "agent rc=$agent_rc"
+# agent 没跑完（断网、额度、超时）就不评分：这不是题的结果
+[ $agent_rc -ne 0 ] && { echo "agent did not finish; not scoring" >&2; exit 3; }
+
+bash "$DIR/private/run_verifier.sh" "$WS" > "$OUT/verifier.log" 2>&1
+verifier_rc=$?
+echo "verifier rc=$verifier_rc"
+tail -5 "$OUT/verifier.log"
+
+diff -ru --exclude=.venv --exclude=ENVIRONMENT.md "$DIR/public" "$WS" > "$OUT/changes.diff" 2>/dev/null
+echo "workspace kept at $WS"
+[ $verifier_rc -eq 0 ] && echo "RESULT: pass" || echo "RESULT: fail"
+exit $verifier_rc

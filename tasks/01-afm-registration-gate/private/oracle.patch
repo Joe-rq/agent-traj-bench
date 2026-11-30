@@ -1,0 +1,55 @@
+diff --git a/src/afm/registration.py b/src/afm/registration.py
+index ea2bcec..d438e3f 100644
+--- a/src/afm/registration.py
++++ b/src/afm/registration.py
+@@ -23,16 +23,21 @@ from . import candidates, design_space, identity, paths, suggest
+ # 裸剥会把 `pv13_1l_scibr` 剁成 `pv_l_scibr` —— 反而造出幻觉字段。
+ _NUMBER_STRIP_RE = re.compile(rf"(?<![A-Za-z0-9_]){design_space._NUMBER}")
+ 
+-# 标识符：**一条正则取两样**——`group(2)` 非空即「紧跟 `(`」，也就是函数名。
+-# 判据只有一条：**FastExpr 里字段从不被调用**（`ts_rank(X, 63)`、`abs(b)`、
+-# `vec_avg(x)` 都是调用；`X`、`industry`、`vwap` 都不是）。这条判据让本层
++# 标识符：**一条正则取两样**——`group(2)` 非空即「紧跟 `(`」或「紧跟单个 `=`」，
++# 也就是函数名或关键字参数名。判据是两条 FastExpr 的语法事实：
++# ① **字段从不被调用**（`ts_rank(X, 63)`、`abs(b)`、`vec_avg(x)` 都是调用；
++# `X`、`industry`、`vwap` 都不是）；② **字段名从不出现在关键字参数位**
++# （`bucket(rank(x), range="0,1,0.2")` 里的 `range`）。这两条判据让本层
+ # **不必在仓里存第二份算子白名单**（正本是 `design_space._OP`），也就没有
+ # 「平台新算子没进白名单 ⇒ 合法表达式被误拒」这一类假阴性。
++# ⚠️ 第 ② 条是 2026-11-27 补的（021 批 formulate 实证）：只认「紧跟 `(`」时，
++# `bucket(…, range=…)` 被判「字段池里查无 `range`」，桶内再排名的控制腿登记不了。
++# `(?!=)` 不能省：`==` 是比较，两侧仍是字段（`assets == liabilities`）。
+ #
+ # ⚠️ 与 `cards.FIELD_TOKEN_RE` 看似同族、实为**不同问题**：那套从卡文的反引号
+ # 里抽字段（`TOKEN_ALLOWLIST` + 长度阈值），输入是散文；这套从表达式原文抽，
+ # 输入是代码——代码有「调用」这个语法信号，散文没有。不合并，各有各的正本。
+-_IDENT_CALL_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(\s*\()?")
++_IDENT_CALL_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(\s*\(|\s*=(?!=))?")
+ 
+ # 未知 token 的**上报上限**：够定位一次字段拼写错，又不至于把误指到的文档
+ # （笔记/二进制）里的词成片倒进终端。超限就**只报计数**——"超过 5 个陌生词"
+@@ -42,17 +47,17 @@ UNKNOWN_REPORT_MAX = 5
+ 
+ 
+ def split_identifiers(expression: str) -> tuple[list[str], list[str]]:
+-    """切 (字段位 token, 函数名 token)。
++    """切 (字段位 token, 非字段位 token：函数名与关键字参数名)。
+ 
+-    先剥数字字面量（见 `_NUMBER_STRIP_RE` 的两条理由），再按「紧跟 `(`」
+-    一条判据分流。一次 `finditer` 取两样，不切片（切片是 O(n²)：每个 token
+-    复制一次尾巴，1M 字符的输入会卡几十秒）。
++    先剥数字字面量（见 `_NUMBER_STRIP_RE` 的两条理由），再按「紧跟 `(` 或
++    单个 `=`」分流（两条判据见 `_IDENT_CALL_RE`）。一次 `finditer` 取两样，
++    不切片（切片是 O(n²)：每个 token 复制一次尾巴，1M 字符的输入会卡几十秒）。
+     """
+     fields: list[str] = []
+-    calls: list[str] = []
++    non_fields: list[str] = []
+     for match in _IDENT_CALL_RE.finditer(_NUMBER_STRIP_RE.sub(" ", expression)):
+-        (calls if match.group(2) else fields).append(match.group(1))
+-    return fields, calls
++        (non_fields if match.group(2) else fields).append(match.group(1))
++    return fields, non_fields
+ 
+ 
+ def check_fields(

@@ -1,0 +1,139 @@
+diff --git a/src/analysis/shift_analysis.py b/src/analysis/shift_analysis.py
+index 54e66ec..7e58e72 100644
+--- a/src/analysis/shift_analysis.py
++++ b/src/analysis/shift_analysis.py
+@@ -214,15 +214,23 @@ def verify_run_consistency(per_file_rows: dict[str, list[dict]],
+             if ref.get(k) != lock_ref.get(k):
+                 _reject(f"36 份评分的 {k} 与 010-margin-lock 登记值不符——"
+                         "评分代码与 margin 推导不同源")
++        # R2 deepseek P3：防调用侧键名漂移后六条 A′ commit 锚静默失效
++        # （「键不在 per_file_rows」与「该文件无 commit」曾同等放过）
++        missing = [n for n in aprime_files if n not in per_file_rows]
++        if missing:
++            _reject(f"aprime_files 键 {missing} 不在 per_file_rows——"
++                    "A′ 批 commit 锚定键名漂移，人工核实调用侧")
+         for n in aprime_files:
+             if commits.get(n) is not None and commits[n] != lock_ref.get("code_commit"):
+                 _reject(f"A′ 批 {n} 的 code_commit 与锁件登记 commit "
+                         f"{str(lock_ref.get('code_commit'))[:16]}… 不符——"
+                         "A′ 评分不是 margin 推导所用批次")
+-    return {**ref, "code_commits": batch_commits,
+-            "code_commit_note": ("T4 A′批与 T5 t1/t2＋置换批两个已登记 commit；"
+-                                 "评分核心三文件 source_sha256 全 36 份一致且"
+-                                 "与 margin 锁登记值相等")}
++    # R2 deepseek P3：note 只在锁件绑定实际跑过时才断言「与锁件登记值相等」
++    note = ("T4 A′批与 T5 t1/t2＋置换批两个已登记 commit；评分核心三文件 "
++            "source_sha256 全 36 份一致"
++            + ("且与 margin 锁登记值逐键相等" if lock_ref is not None
++               else "（锁件未登记 run_consistency，未做对锁件绑定）"))
++    return {**ref, "code_commits": batch_commits, "code_commit_note": note}
+ 
+ 
+ # ---------------------------------------------------------------- 确认性
+@@ -351,16 +359,18 @@ def temperature_delta(nll_rows_by_arm: dict[str, list[dict]]) -> dict:
+ 
+     by_id = {arm: {r["id"]: r for r in rows}
+              for arm, rows in nll_rows_by_arm.items()}
+-    base_ids = [r["id"] for r in nll_rows_by_arm["base-c0"]]
+     for arm, m in by_id.items():
+         if set(m) != set(by_id["base-c0"]):
+             _reject(f"温度附读数 {arm} 评分 id 集与 base 不等——无法按 id 配对")
++    # R2 codex B：数组序固定为 sorted(id)——与任何臂的评分行序无关，
++    # 重排行序不再改变求和顺序（逐位稳定）
++    order = sorted(by_id["base-c0"])
+     T_base = FROZEN_TEMPERATURES["base-c0"]
+-    base_nll_T = row_nll_T([by_id["base-c0"][i] for i in base_ids], T_base)
+-    groups = [r["group_id"] for r in nll_rows_by_arm["base-c0"]]
++    base_nll_T = row_nll_T([by_id["base-c0"][i] for i in order], T_base)
++    groups = [by_id["base-c0"][i]["group_id"] for i in order]
+     out = {}
+     for arm in TUNED_ARMS:
+-        arm_rows = [by_id[arm][i] for i in base_ids]  # base id 序对齐
++        arm_rows = [by_id[arm][i] for i in order]  # 同一固定序对齐
+         arm_nll_T = row_nll_T(arm_rows, FROZEN_TEMPERATURES[arm])
+         diff = arm_nll_T - base_nll_T
+         boot = M.cluster_bootstrap_mean(diff, groups,
+@@ -550,7 +560,12 @@ def main(argv: list[str] | None = None) -> int:
+     # 置换 manifest 链锚定（R1 deepseek P2-2，沿 permute_shift.verify_perm_manifest
+     # 语义）：authority SHA 锚当前 010-shift-manifest；每轴 source_sha256 锚源集
+     # 实测 SHA；置换 SHA ≠ 源 SHA（假置换防）。
+-    perm_auth = (perm_manifest.get("authority_manifest") or {}).get("sha256")
++    # R2 deepseek P3：authority 缺键/类型错、files 缺轴键均走 _reject（裸
++    # KeyError/AttributeError 虽非零退出但不是护栏式拒绝）
++    perm_auth_entry = perm_manifest.get("authority_manifest")
++    if not isinstance(perm_auth_entry, dict):
++        _reject("010-shift-perm-manifest 缺 authority_manifest（dict）——置换链断")
++    perm_auth = perm_auth_entry.get("sha256")
+     if perm_auth != sha_file(shift_path):
+         _reject(f"010-shift-perm-manifest authority_manifest.sha256 "
+                 f"{str(perm_auth)[:16]}… ≠ 当前 010-shift-manifest "
+@@ -563,7 +578,9 @@ def main(argv: list[str] | None = None) -> int:
+             records_dir, axis, permuted=False, shift_manifest=shift_manifest,
+             perm_manifest=perm_manifest)
+         pm_key = f"records/shift_{axis}_permuted.jsonl"
+-        pm_entry = perm_manifest["files"][pm_key]
++        pm_entry = perm_manifest.get("files", {}).get(pm_key)
++        if not isinstance(pm_entry, dict):
++            _reject(f"{pm_key} 不在 perm manifest files——置换链断")
+         if pm_entry.get("source_manifest_key") != f"records/shift_{axis}.jsonl" \
+                 or pm_entry.get("source_sha256") != rec_sha[axis]:
+             _reject(f"{pm_key} 的 source_manifest_key/source_sha256 与源集实测"
+@@ -707,23 +724,50 @@ def main(argv: list[str] | None = None) -> int:
+     }
+ 
+     out_json, out_md = Path(args.out_json), Path(args.out_md)
+-    # 输出路径护栏（R1 codex P1-G/deepseek P3-4）：输出不得命中任何输入
+-    # 权威件——否则一次误传 --out-json 即可在全部校验通过后覆写锁件/预注册/
+-    # manifest/records/评分（沿 shift_margin 冻结路径约束先例，防意外不防蓄意）。
++    # 输出路径护栏（R1 codex P1-G/deepseek P3-4；R2 codex P1/deepseek P2 交汇）：
++    # 输出不得命中任何输入权威件——否则一次误传 --out-json 即可在全部校验
++    # 通过后覆写锁件/预注册/manifest/records/评分（沿 shift_margin 冻结路径
++    # 约束先例，防意外不防蓄意）。R2 补：APFS 等大小写不敏感卷上
++    # `010-MARGIN-lock.json` 变体与真件同 inode 但 resolve() 字符串不等，
++    # 故文件比较加 samefile（inode 级）、目录判断按「每个已存在祖先目录
++    # samefile」——normcase 在 POSIX 是 no-op，不可用。
+     protected = [prereg_path, shift_path, perm_path, s1_path, lock_path,
+                  lock_path.parent / (lock_path.name + ".sha256")]
+     protected_dirs = [records_dir, Path(args.aprime_dir), Path(args.t5_dir)]
++
++    def _same_file(a: Path, b: Path) -> bool:
++        if a == b:
++            return True
++        try:
++            return a.samefile(b)
++        except OSError:
++            # 任一不存在（新建目标）：大小写不敏感卷上 a.json 与 A.JSON
++            # 是同一文件但 samefile 不可用——casefold 兜底（在大小写敏感
++            # 卷上可能误拒仅大小写不同的两个不同文件，误拒方向更安全）
++            return str(a).casefold() == str(b).casefold()
++
++    def _inside_protected_dir(resolved: Path) -> Path | None:
++        for anc in (resolved, *resolved.parents):
++            for d in protected_dirs:
++                try:
++                    if anc.samefile(d):
++                        return d
++                except OSError:
++                    continue
++        return None
++
+     for flag, out in (("--out-json", out_json), ("--out-md", out_md)):
+         resolved = out.resolve()
+         for p in protected:
+-            if resolved == p.resolve():
++            if _same_file(resolved, p.resolve()):
+                 _reject(f"{flag} 不得指向输入权威件 {p}（防覆写）")
+-        for d in protected_dirs:
+-            if resolved.is_relative_to(d.resolve()):
+-                _reject(f"{flag} 不得指向输入目录内（{d}，防覆写评分/records）")
+-    if out_json.resolve() == out_md.resolve():
++        hit = _inside_protected_dir(resolved)
++        if hit is not None:
++            _reject(f"{flag} 不得指向输入目录内（{hit}，防覆写评分/records）")
++    if _same_file(out_json.resolve(), out_md.resolve()):
+         _reject("--out-json 与 --out-md 不得同一路径")
+     out_json.parent.mkdir(parents=True, exist_ok=True)
++    out_md.parent.mkdir(parents=True, exist_ok=True)
+     out_json.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n",
+                         encoding="utf-8")
+     out_md.write_text(render_md(result), encoding="utf-8")
