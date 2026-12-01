@@ -23,7 +23,8 @@ tasks/<id>/
     run_verifier.sh  评分器：注入隐藏测试并运行，退出码即判分
   meta.json          来源提交、基准结果、已知跳过项
 scripts/
-  selfcheck.sh       逐题自检：public 上应失败，打上 oracle 应通过
+  selfcheck.sh       逐题自检：检查 public 泄漏，public 上应失败，打上 oracle 应通过
+  check_leaks.py     检查 public/ 是否混入答案侧材料
   run_task.sh        用 Codex 沙箱跑一道题并评分
   scan_release.py    发布前扫描本机路径、邮箱、疑似密钥
   build_dataset.py   生成 dataset/tasks.jsonl
@@ -45,11 +46,15 @@ dataset/
 bash scripts/selfcheck.sh
 ```
 
+自检还会检查每道题的 `public/` 是否混入答案侧材料（`private/`、`oracle*.patch`、`run_verifier.sh` 等）。
+
 跑一道题（agent 在临时工作区里动手，评分器在沙箱外执行）：
 
 ```bash
 bash scripts/run_task.sh tasks/02-rejev-analysis-guardrails run-01
 ```
+
+实跑使用独立的干净配置目录，只复用 `~/.codex/auth.json` 的登录态；内置搜索关闭、推理强度固定为 high，避免用户级 `AGENTS.md` 与配置影响结果。
 
 退出码：
 

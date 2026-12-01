@@ -7,6 +7,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 fail=0
 for dir in "$@"; do
   echo "==================== $(basename "$dir") ===================="
+  python3 "$ROOT/scripts/check_leaks.py" "$dir" || fail=1
   log="$(mktemp)"
   bash "$dir/private/run_verifier.sh" "$dir/public" >"$log" 2>&1
   rc=$?

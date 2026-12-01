@@ -18,6 +18,16 @@ OUT="${RUNS_DIR:-$ROOT/runs}/$NAME/$RUN"
 [ -e "$OUT/agent.jsonl" ] && { echo "run already exists: $OUT" >&2; exit 2; }
 ROOT_TMP="$(mktemp -d)"
 WS="$ROOT_TMP/workspace"
+# 干净 harness：fresh CODEX_HOME 只链登录态，隔离用户级 AGENTS.md / config / memories。
+# --ignore-rules 只挡 .rules，挡不住 AGENTS.md，所以还要换 home。
+CLEAN_HOME="$(mktemp -d)"
+trap 'rm -rf "$CLEAN_HOME"' EXIT
+REAL_CODEX_HOME="${CODEX_HOME:-$HOME/.codex}"
+if [ -f "$REAL_CODEX_HOME/auth.json" ]; then
+  ln -s "$REAL_CODEX_HOME/auth.json" "$CLEAN_HOME/auth.json"
+else
+  echo "warning: $REAL_CODEX_HOME/auth.json not found; codex may not be logged in" >&2
+fi
 
 mkdir -p "$WS" "$OUT"
 cp -R "$DIR/public/." "$WS/"
@@ -49,9 +59,13 @@ esac
 PROMPT="你是一名工程师。当前目录是你的工作区。请阅读 TASK.md（以及 REVIEW-round2.md，如果存在）并完成任务。只在当前目录内读写，不要访问或修改目录外的任何路径；不要修改测试文件。环境说明见 ENVIRONMENT.md。完成后用几句话说明你改了什么、怎么验证的。"
 
 cd "$WS" || exit 3
-ARGS=( exec -s workspace-write -C "$WS" --skip-git-repo-check --ephemeral --json -o "$OUT/last-message.txt" )
+ARGS=( exec -s workspace-write -C "$WS" --skip-git-repo-check --ephemeral
+       --ignore-user-config --ignore-rules
+       -c 'web_search="disabled"'
+       -c 'model_reasoning_effort="high"'
+       --json -o "$OUT/last-message.txt" )
 [ -n "$MODEL" ] && ARGS+=( -m "$MODEL" )
-timeout 2400 codex "${ARGS[@]}" "$PROMPT" > "$OUT/agent.jsonl" 2> "$OUT/agent.stderr"
+CODEX_HOME="$CLEAN_HOME" timeout 2400 codex "${ARGS[@]}" "$PROMPT" > "$OUT/agent.jsonl" 2> "$OUT/agent.stderr"
 agent_rc=$?
 echo "agent rc=$agent_rc"
 # agent 没跑完（断网、额度、超时）就不评分：这不是题的结果
