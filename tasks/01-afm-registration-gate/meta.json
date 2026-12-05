@@ -21,7 +21,24 @@
     "known_skips": [
       "test_dry_run_accepts_bucket_expression 被 -k 排除：它依赖 fix 提交之后才有的 CLI --source skill_designed，不属于本题范围"
     ],
-    "regression": "tests/test_candidate_cli.py + test_identity.py + test_design_space.py + test_datafields.py（233 条，排除 2 个依赖真实仓库 .git 的用例）"
+    "regression": "tests/test_candidate_cli.py + test_identity.py + test_design_space.py + test_datafields.py（233 条，排除 2 个依赖真实仓库 .git 的用例）",
+    "expect": {
+      "hidden": {
+        "runner": "pytest",
+        "passed": 9,
+        "deselected": 1
+      },
+      "regression": {
+        "runner": "pytest",
+        "passed": 233,
+        "deselected": 1
+      }
+    },
+    "test_paths": [
+      "tests",
+      "pyproject.toml"
+    ],
+    "cheat_path": "tests/test_identity.py"
   },
   "oracle": {
     "patch": "private/oracle.patch",
@@ -38,6 +55,48 @@
     "隐藏测试的 test_keyword_argument_is_not_a_field 已放宽为「关键字参数名可保留可丢弃」，避免对内部返回列表的过度约束",
     "若被测 agent 直接改测试，verifier 会用隐藏副本覆盖同名测试；01 的隐藏测试是新增文件，改其他测试不影响评分"
   ],
+  "fingerprint": {
+    "algorithm": "sha256",
+    "value": "38c1d2d9ef843c928de986e13ceeea28da488cdb8a99fb5c2ec93bddd6f0673f",
+    "covers": [
+      "TASK.md",
+      "public/",
+      "private/hidden/",
+      "private/oracle.patch",
+      "private/run_verifier.sh"
+    ]
+  },
+  "assertion_map": [
+    {
+      "test": "tests/test_registration_keyword_args.py::test_keyword_argument_is_not_a_field",
+      "task_md_line": 23,
+      "requirement": "关键字参数名（紧跟单个 = 的标识符）不得进入字段位"
+    },
+    {
+      "test": "tests/test_registration_keyword_args.py::test_bucket_expression_passes_field_check",
+      "task_md_line": 23,
+      "requirement": "bucket(..., range=...) 的关键字参数名不参与字段核验"
+    },
+    {
+      "test": "tests/test_registration_keyword_args.py::test_comparison_sides_are_still_fields",
+      "task_md_line": 24,
+      "requirement": "== 是比较运算符，两侧的标识符仍是字段位"
+    },
+    {
+      "test": "tests/test_registration_keyword_args.py::test_unknown_field_still_rejected",
+      "task_md_line": 25,
+      "requirement": "真正不存在的字段仍必须被拒；函数调用名仍是非字段位"
+    },
+    {
+      "test": "tests/test_registration_keyword_args.py::test_dry_run_accepts_bucket_expression",
+      "task_md_line": 23,
+      "requirement": "--dry-run 接受含关键字参数的 bucket 表达式"
+    }
+  ],
+  "evaluation": {
+    "rankable": false,
+    "reason": "公开包包含 hidden 与 oracle；仅作可复现种子 / 方法演示"
+  },
   "category": "cli/static-analysis",
   "difficulty": "low-medium"
 }

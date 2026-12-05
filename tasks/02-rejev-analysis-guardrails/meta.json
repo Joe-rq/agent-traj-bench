@@ -20,6 +20,17 @@
     "pass_criteria": "Ran 24 tests, OK",
     "known_skips": [
       "test_output_guard_case_insensitive_fs 在大小写敏感文件系统（多数 Linux CI）上 skip；在 macOS APFS 默认卷上会真实执行"
+    ],
+    "expect": {
+      "hidden": {
+        "runner": "unittest",
+        "ran": 24,
+        "status": "OK",
+        "max_skips": 1
+      }
+    },
+    "test_paths": [
+      "src/analysis/test_shift_analysis.py"
     ]
   },
   "oracle": {
@@ -37,6 +48,97 @@
     "隐藏测试对拒绝消息有精确子串要求（缺 authority_manifest、不在 perm manifest files），题面已明示",
     "温度用例依赖 numpy 2.x 的求和行为；verifier 固定 uv --with numpy，未锁小版本"
   ],
+  "fingerprint": {
+    "algorithm": "sha256",
+    "value": "06a06d1d9ed53dba0c2f0f4ee553b89544a534f7d477dd209e9bab8427199a6d",
+    "covers": [
+      "TASK.md",
+      "public/",
+      "private/hidden/",
+      "private/oracle.patch",
+      "private/run_verifier.sh"
+    ]
+  },
+  "assertion_map": [
+    {
+      "test": "src/analysis/test_shift_analysis.py::TemperatureEquivalenceTest::test_row_reorder_bitwise_invariant",
+      "task_md_line": 19,
+      "requirement": "temperature_delta() 的读数与任何臂的输入行序无关——同一批数据、任意合法重排，输出逐位相同"
+    },
+    {
+      "test": "src/analysis/test_shift_analysis.py::EndToEndTest::test_output_path_guard_rejects_lock_target",
+      "task_md_line": 13,
+      "requirement": "输出路径护栏必须落到文件系统身份；拒绝时抛 RuntimeError，消息点名 margin-lock.json / records"
+    },
+    {
+      "test": "src/analysis/test_shift_analysis.py::EndToEndTest::test_output_guard_case_insensitive_fs",
+      "task_md_line": 13,
+      "requirement": "大小写变体路径与真件是同一 inode，不能只比字符串"
+    },
+    {
+      "test": "src/analysis/test_shift_analysis.py::EndToEndTest::test_output_guard_new_name_inside_records",
+      "task_md_line": 13,
+      "requirement": "records/ 的大小写变体不能写入"
+    },
+    {
+      "test": "src/analysis/test_shift_analysis.py::PermutationAndSelectiveTest::test_permutation_agreement",
+      "task_md_line": 28,
+      "requirement": "原有的置换链拒绝消息（置换链断、source_manifest_key/source_sha256）保持不变"
+    },
+    {
+      "test": "src/analysis/test_shift_analysis.py::RunConsistencyTest::test_three_batches_rejected",
+      "task_md_line": 23,
+      "requirement": "manifest 缺键/链断必须走 RuntimeError 护栏式拒绝，消息包含 缺 authority_manifest / 不在 perm manifest files"
+    },
+    {
+      "test": "src/analysis/test_shift_analysis.py::RunConsistencyTest::test_intra_file_mix_rejected",
+      "task_md_line": 23,
+      "requirement": "manifest 缺键/链断必须走 RuntimeError 护栏式拒绝"
+    },
+    {
+      "test": "src/analysis/test_shift_analysis.py::RunConsistencyTest::test_model_mismatch_rejected",
+      "task_md_line": 23,
+      "requirement": "manifest 缺键/链断必须走 RuntimeError 护栏式拒绝"
+    },
+    {
+      "test": "src/analysis/test_shift_analysis.py::IdentityGateTest::test_records_rejects_wrong_split",
+      "task_md_line": 23,
+      "requirement": "manifest 缺键/链断必须走 RuntimeError 护栏式拒绝"
+    },
+    {
+      "test": "src/analysis/test_shift_analysis.py::IdentityGateTest::test_records_rejects_sha_mismatch",
+      "task_md_line": 23,
+      "requirement": "manifest 缺键/链断必须走 RuntimeError 护栏式拒绝"
+    },
+    {
+      "test": "src/analysis/test_shift_analysis.py::IdentityGateTest::test_scores_rejects_missing_id",
+      "task_md_line": 23,
+      "requirement": "manifest 缺键/链断必须走 RuntimeError 护栏式拒绝"
+    },
+    {
+      "test": "src/analysis/test_shift_analysis.py::IdentityGateTest::test_scores_rejects_perm_tag_on_plain",
+      "task_md_line": 23,
+      "requirement": "manifest 缺键/链断必须走 RuntimeError 护栏式拒绝"
+    },
+    {
+      "test": "src/analysis/test_shift_analysis.py::IdentityGateTest::test_scores_rejects_wrong_adapter",
+      "task_md_line": 23,
+      "requirement": "manifest 缺键/链断必须走 RuntimeError 护栏式拒绝"
+    },
+    {
+      "test": "src/analysis/test_shift_analysis.py::EndToEndTest::test_broken_perm_chain_rejected",
+      "task_md_line": 28,
+      "requirement": "原有的置换链拒绝消息保持不变"
+    }
+  ],
+  "assertion_default": {
+    "task_md_line": 33,
+    "requirement": "现有分析测试全绿；隐藏测试会覆盖上述三条"
+  },
+  "evaluation": {
+    "rankable": false,
+    "reason": "公开包包含 hidden 与 oracle；仅作可复现种子 / 方法演示"
+  },
   "category": "numerical-determinism/filesystem-safety",
   "difficulty": "medium-high"
 }

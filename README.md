@@ -2,7 +2,9 @@
 
 从真实 AI 编程轨迹里切出来的可验证修复任务。每道题来自一次真实的「AI 写错 → 评审指出 → 修复」：工作区是修复前的代码，隐藏测试取自修复提交，另附参考解。种子集，目前 2 道题。
 
-Verifiable repair tasks mined from real AI coding sessions. Each task ships a pre-fix workspace, the hidden tests from the real fix commit, a reference patch, and a verifier. Seed set: 2 tasks.
+公开包定位为**可复现种子 / 方法演示**：`evaluation.rankable=false`，hidden 与 oracle 都在包里，不能用于模型排名。
+
+Verifiable repair tasks mined from real AI coding sessions. Each task ships a pre-fix workspace, the hidden tests from the real fix commit, a reference patch, and a verifier. Seed set: 2 tasks. Public seed only: hidden tests and oracle are included, so `evaluation.rankable=false`.
 
 ## 不是什么
 
@@ -80,6 +82,8 @@ bash scripts/run_task.sh tasks/02-rejev-analysis-guardrails run-01
 
 `validation/results.json` 记录了每次干净 agent 实跑：用哪个包（未发布的完整快照 / 本仓库的发布包）、结果、改了哪些文件、token 用量，以及人工评语（例如 01 第一次评分为何判为验证器误杀并放宽了哪条断言）。
 
+评分器会先从 pristine `public/` 还原 `meta.json.verifier.test_paths` 里的测试文件/配置，再注入 hidden 测试，并按 `meta.json.verifier.expect` 校验实际通过数；数量不符即失败。`results.json` 另有 `metrics`（每题的 attempts / passes / pass@1 / pass^k）与 `held`（0 pass 的新题不直接发布）。
+
 `validation/patches/` 是 agent 的改动原文。每份补丁都打到本仓库 `tasks/<id>/public/` 的干净副本上重跑过评分器，结论与实跑记录一致；补丁是完整文件，不依赖实跑时的代码。
 
 这些补丁也说明评分器不只认参考解：01 的 agent 解与参考解差 31 行，02 差 104 行，都通过了。
@@ -108,7 +112,7 @@ HuggingFace 上的同一份数据：[`joe-q/agent-traj-bench`](https://huggingfa
 - **01 的工作区比修复前旧两个月**：为了避开与本题无关的仓库演进，切在修复前最后一次改动目标文件的提交；`tests/` 里有一部分用例在动手前就是红的（依赖网络、`.git` 或未随包发布的目录），题面附带的 `ENVIRONMENT.md` 已明确告知 agent 不要把既有失败算成回归，评分器也只跑隐藏测试和 233 条登记相关回归。
 - **02 有一条用例依赖大小写不敏感文件系统**：`test_output_guard_case_insensitive_fs` 在 macOS APFS 默认卷上真实执行，在多数 Linux CI 上会 skip；`meta.json` 已注明。
 - **单次实跑有随机性**：agent 的改动路径不固定，同一道题不同次可能通过也可能漏项（未发布的 03 两次实跑就一次 7 失败、一次 8 失败）。
-- **答案公开**：参考解和隐藏测试都在仓库里。如果拿它评测，模型不应能看到本仓库。
+- **答案公开**：参考解和隐藏测试都在仓库里。如果拿它评测，模型不应能看到本仓库。**因此本包是种子/方法演示，不是 leaderboard；`evaluation.rankable=false`。**
 
 ## 未发布的一道题
 

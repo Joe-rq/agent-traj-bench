@@ -31,7 +31,7 @@ def tree(root, prefix=""):
   return out
 
 
-def row(task_dir, runs):
+def row(task_dir, runs, metrics):
   meta = json.loads((task_dir / "meta.json").read_text(encoding="utf-8"))
   private = task_dir / "private"
   for run in runs:  # 补丁原文随行携带，数据集单独下载也能用
@@ -50,18 +50,25 @@ def row(task_dir, runs):
       "hidden_tests": tree(private / "hidden", "hidden/"),
       "oracle_patch": read(private / "oracle.patch")["content"],
       "verifier": read(private / "run_verifier.sh")["content"],
+      "assertion_map": meta.get("assertion_map", []),
+      "assertion_default": meta.get("assertion_default"),
+      "verifier_expect": meta.get("verifier", {}).get("expect"),
+      "evaluation": meta.get("evaluation"),
       "pass_criteria": meta["verifier"]["pass_criteria"],
       "baseline": meta["baseline"],
       "validation": runs,
+      "metrics": metrics,
       "source": meta["source"],
       "license": LICENSE,
   }
 
 
 def main():
-  runs = []
+  runs, by_task = [], {}
   if RESULTS.exists():
-    runs = json.loads(RESULTS.read_text(encoding="utf-8"))["runs"]
+    results = json.loads(RESULTS.read_text(encoding="utf-8"))
+    runs = results["runs"]
+    by_task = results.get("metrics", {}).get("by_task", {})
   OUT.parent.mkdir(parents=True, exist_ok=True)
   with OUT.open("w", encoding="utf-8") as fh:
     count = 0
@@ -69,7 +76,7 @@ def main():
       if not (task_dir / "meta.json").exists():
         continue
       this = [r for r in runs if r["task"] == task_dir.name]
-      fh.write(json.dumps(row(task_dir, this), ensure_ascii=False) + "\n")
+      fh.write(json.dumps(row(task_dir, this, by_task.get(task_dir.name)), ensure_ascii=False) + "\n")
       count += 1
   print(f"wrote {count} row(s) to {OUT}")
 

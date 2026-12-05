@@ -20,9 +20,9 @@ pretty_name: agent-traj-bench (seed set)
 
 Verifiable repair tasks mined from real agent sessions. Each row carries a pre-fix workspace, the hidden tests from the real fix commit, and a reference patch.
 
-**这是种子集：目前 2 道题，每题只有 1–3 次干净 agent 实跑。** 它足以说明题的格式和验证方式，不足以给模型排名。
+**这是种子集：目前 2 道题，每题只有 1–3 次干净 agent 实跑。** 它足以说明题的格式和验证方式，不足以给模型排名。数据集带 `evaluation.rankable=false`；hidden 与 oracle 都在行里，公开答案与可排名不可兼得。
 
-**Seed set: 2 tasks, 1–3 clean-agent runs each.** Enough to show the format; not enough to rank models.
+**Seed set: 2 tasks, 1–3 clean-agent runs each.** Enough to show the format; not enough to rank models. `evaluation.rankable=false`: hidden tests and oracle are in each row, so this public set is not a leaderboard.
 
 ## 一行一题
 
@@ -35,10 +35,15 @@ Verifiable repair tasks mined from real agent sessions. Each row carries a pre-f
 | `workspace` | 修复前的工作区：`[{path, encoding, content}]` |
 | `hidden_tests` | 隐藏测试，取自修复提交，路径带 `hidden/` 前缀 |
 | `oracle_patch` | 参考解，只含产品代码（在工作区上 `git apply -p1`） |
-| `verifier` | 验证脚本原文：把隐藏测试注入工作区副本并运行 |
-| `pass_criteria` | 通过判据 |
+| `verifier` | 验证脚本原文：先还原测试，再把隐藏测试注入工作区副本并运行 |
+| `verifier_expect` | 期望的 hidden/regression 通过数；verifier 数量不符即失败 |
+| `assertion_map` | 每个 hidden 用例 → TASK.md 行/句的映射 |
+| `assertion_default` | 未显式映射的既有测试所用的默认题面依据（可空） |
+| `evaluation` | `rankable` 与原因；当前为 `false` |
+| `pass_criteria` | 通过判据（人读） |
 | `baseline` | 修复前与参考解在隐藏测试上的结果 |
 | `validation` | 干净 agent 的实跑记录；`agent_patch` 是改动原文 |
+| `metrics` | 该题的 attempts / passes / pass@1 / pass^k；样本不足时为 null |
 | `source` | 来源项目、切点与修复提交 |
 | `license` | 代码 MIT，数据 CC BY 4.0 |
 
@@ -61,6 +66,8 @@ for f in rows[0]["workspace"]:
 ## 怎么用
 
 被测 agent 只能看到 `instruction`、`extra_docs` 和还原后的 `workspace`。agent 结束后，把 `hidden_tests` 写到各自路径、运行 `verifier`；退出码 0 才算通过。隐藏测试和参考解是公开的，「隐藏」靠运行方式保证，不靠保密。
+
+**新的 verifier 需要 `meta.json`**：它从 `meta.json.verifier.test_paths` 还原被 agent 改过的测试文件/配置，再按 `verifier.expect` 校验数量。用数据集时，请按 `tasks/<id>/` 的结构落盘：`TASK.md`、`public/`、`private/hidden/`、`private/oracle.patch`、`private/run_verifier.sh`、`meta.json`（可从本行的 `verifier_expect`、`assertion_map`、`evaluation` 与题面重建）。
 
 可运行的版本（自检脚本、Codex 沙箱 runner）在 GitHub 仓库 [`Joe-rq/agent-traj-bench`](https://github.com/Joe-rq/agent-traj-bench)。
 
