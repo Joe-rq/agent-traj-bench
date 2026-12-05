@@ -20,9 +20,9 @@ pretty_name: agent-traj-bench (seed set)
 
 Verifiable repair tasks mined from real agent sessions. Each row carries a pre-fix workspace, the hidden tests from the real fix commit, and a reference patch.
 
-**这是种子集：目前 2 道题，每题只有 1–3 次干净 agent 实跑。** 它足以说明题的格式和验证方式，不足以给模型排名。数据集带 `evaluation.rankable=false`；hidden 与 oracle 都在行里，公开答案与可排名不可兼得。
+**这是种子集：目前 3 道题，每题 2 次干净 agent 实跑。** 它足以说明题的格式和验证方式，不足以给模型排名。数据集带 `evaluation.rankable=false`；hidden 与 oracle 都在行里，公开答案与可排名不可兼得。
 
-**Seed set: 2 tasks, 1–3 clean-agent runs each.** Enough to show the format; not enough to rank models. `evaluation.rankable=false`: hidden tests and oracle are in each row, so this public set is not a leaderboard.
+**Seed set: 3 tasks, 2 clean-agent runs each.** Enough to show the format; not enough to rank models. `evaluation.rankable=false`: hidden tests and oracle are in each row, so this public set is not a leaderboard.
 
 ## 一行一题
 

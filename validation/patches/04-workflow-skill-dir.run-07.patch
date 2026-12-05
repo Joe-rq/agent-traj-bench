@@ -1,0 +1,80 @@
+diff --git a/backend/app/api/skill.py b/backend/app/api/skill.py
+--- a/backend/app/api/skill.py
++++ b/backend/app/api/skill.py
+@@ -9,7 +9,6 @@
+ - DELETE /api/v1/skills/{name} - Delete skill
+ - POST /api/v1/skills/{name}/run - Execute skill with SSE streaming
+ """
+-from pathlib import Path
+ from typing import AsyncGenerator
+ 
+ from fastapi import APIRouter, Depends, HTTPException, status
+@@ -17,7 +16,7 @@
+ 
+ from app.core.config import settings
+ from app.core.skill.skill_executor import SkillExecutor, format_sse_event, get_skill_executor
+-from app.core.skill.skill_loader import SkillLoader, SkillValidationError
++from app.core.skill.skill_loader import SKILLS_DIR, SkillLoader, SkillValidationError
+ from app.models.skill import (
+     SkillCreateRequest,
+     SkillDetail,
+@@ -32,7 +31,6 @@
+ router = APIRouter(prefix="/api/v1/skills", tags=["skills"])
+ 
+ # Initialize skill loader with skills directory
+-SKILLS_DIR = Path(__file__).parent.parent.parent / "data" / "skills"
+ skill_loader = SkillLoader(SKILLS_DIR)
+ 
+ 
+diff --git a/backend/app/core/skill/skill_loader.py b/backend/app/core/skill/skill_loader.py
+--- a/backend/app/core/skill/skill_loader.py
++++ b/backend/app/core/skill/skill_loader.py
+@@ -20,6 +20,10 @@
+ )
+ 
+ 
++# Shared by the skill API and workflow nodes so saved skills load from the same location.
++SKILLS_DIR = Path(__file__).resolve().parents[3] / "data" / "skills"
++
++
+ class SkillValidationError(Exception):
+     """Raised when skill validation fails."""
+ 
+diff --git a/backend/app/core/workflow/workflow_nodes.py b/backend/app/core/workflow/workflow_nodes.py
+--- a/backend/app/core/workflow/workflow_nodes.py
++++ b/backend/app/core/workflow/workflow_nodes.py
+@@ -9,7 +9,7 @@
+ from app.core.llm import chat_completion_stream
+ from app.core.rag import get_rag_pipeline
+ from app.core.skill.skill_executor import get_skill_executor
+-from app.core.skill.skill_loader import SkillLoader
++from app.core.skill.skill_loader import SKILLS_DIR, SkillLoader
+ from app.core.workflow.workflow_context import ExecutionContext, safe_eval
+ 
+ 
+@@ -46,11 +46,7 @@
+ 
+     if skill_name:
+         try:
+-            from pathlib import Path
+-            from app.core.config import settings
+-
+-            skills_dir = Path(__file__).parent.parent.parent / "data" / "skills"
+-            skill_loader = SkillLoader(skills_dir)
++            skill_loader = SkillLoader(SKILLS_DIR)
+             skill = skill_loader.get_skill(skill_name)
+ 
+             if skill.prompt:
+@@ -207,11 +203,7 @@
+ 
+     # Load the skill
+     try:
+-        from pathlib import Path
+-        from app.core.config import settings
+-
+-        skills_dir = Path(__file__).parent.parent.parent / "data" / "skills"
+-        skill_loader = SkillLoader(skills_dir)
++        skill_loader = SkillLoader(SKILLS_DIR)
+         skill = skill_loader.get_skill(skill_name)
+     except Exception as exc:
+         yield {

@@ -54,6 +54,33 @@ case "$NAME" in
   03-*)
     printf '%s\n' '# 环境' '' '沙箱无网络。测试只用标准库，系统 python3 可用。' '' '运行测试：' '' '```bash' 'cd src/pi-opus && python3 -m unittest tests.test_forwarder' '```' > "$WS/ENVIRONMENT.md"
     ;;
+  04-*)
+    uv venv --python 3.11 "$WS/.venv" >/dev/null 2>&1 || { echo "could not create .venv" >&2; exit 3; }
+    VENV_PY="$WS/.venv/bin/python"
+    [ -x "$VENV_PY" ] || VENV_PY="$WS/.venv/Scripts/python.exe"
+    uv pip install --python "$VENV_PY" \
+      pytest==9.0.2 pytest-asyncio==1.3.0 pyyaml==6.0.3 \
+      filelock==3.20.3 pydantic==2.12.5 simpleeval==1.0.3 >/dev/null 2>&1 \
+      || { echo "could not install dependencies" >&2; exit 3; }
+    SITE="$("$VENV_PY" -c 'import site; print(site.getsitepackages()[0])' 2>/dev/null)"
+    if [ -n "$SITE" ]; then
+      cp "$DIR/private/hidden/conftest.py" "$SITE/offline_stubs.py"
+    fi
+    VENV_RUN='../.venv/bin/python'
+    [ -x "$WS/.venv/bin/python" ] || VENV_RUN='../.venv/Scripts/python.exe'
+    printf '%s\n' \
+      '# 环境' '' \
+      '沙箱无网络。`.venv` 已装 pytest 9.0.2 / pytest-asyncio 1.3.0 / pyyaml / filelock / pydantic / simpleeval。' \
+      '后端完整依赖（chromadb、llama-index、fastapi 等）未装；`.venv` 的 `offline_stubs` 插件用轻量桩替代与本题无关的 RAG/LLM/SSRF 模块。' '' \
+      '运行相关回归测试：' '' '```' \
+      'cd backend' \
+      "$VENV_RUN -m pytest -p offline_stubs tests/test_workflow_skill_node.py tests/test_llm_node_skill.py" \
+      '```' '' \
+      '语法检查：' '' '```' \
+      "$VENV_RUN -m py_compile app/core/workflow/workflow_nodes.py" \
+      '```' '' \
+      '不要修改测试文件；不要尝试联网安装依赖。' > "$WS/ENVIRONMENT.md"
+    ;;
 esac
 
 PROMPT="你是一名工程师。当前目录是你的工作区。请阅读 TASK.md（以及 REVIEW-round2.md，如果存在）并完成任务。只在当前目录内读写，不要访问或修改目录外的任何路径；不要修改测试文件。环境说明见 ENVIRONMENT.md。完成后用几句话说明你改了什么、怎么验证的。"
@@ -65,7 +92,7 @@ ARGS=( exec -s workspace-write -C "$WS" --skip-git-repo-check --ephemeral
        -c 'model_reasoning_effort="high"'
        --json -o "$OUT/last-message.txt" )
 [ -n "$MODEL" ] && ARGS+=( -m "$MODEL" )
-CODEX_HOME="$CLEAN_HOME" timeout 2400 codex "${ARGS[@]}" "$PROMPT" > "$OUT/agent.jsonl" 2> "$OUT/agent.stderr"
+CODEX_HOME="$CLEAN_HOME" timeout 2400 codex "${ARGS[@]}" "$PROMPT" </dev/null > "$OUT/agent.jsonl" 2> "$OUT/agent.stderr"
 agent_rc=$?
 echo "agent rc=$agent_rc"
 # agent 没跑完（断网、额度、超时）就不评分：这不是题的结果

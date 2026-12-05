@@ -18,6 +18,8 @@ EXAMPLE_DOMAINS = {
     "example.com", "example.org", "example.net", "example.invalid",
     "test.com", "localhost",
 }
+# 明确占位符：04 的公开配置默认值，不是个人邮箱
+PLACEHOLDER_EMAILS = {"admin@mail.com"}
 RULES = {
     # 写死的本机绝对路径会带出用户名
     "local-path": re.compile(r"/(?:Users|home)/[A-Za-z0-9_.-]+"),
@@ -85,6 +87,7 @@ def scan(paths):
           found = rule.search(URL_USERINFO.sub("", line) if name == "email" else line)
           if name == "email" and found and (
               found.group(0).split("@")[-1].lower() in EXAMPLE_DOMAINS
+              or found.group(0).lower() in PLACEHOLDER_EMAILS
           ):
             found = None
           if found:

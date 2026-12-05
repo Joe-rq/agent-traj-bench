@@ -10,7 +10,7 @@ import re
 import sys
 
 CLASS_RE = re.compile(r"^(\s*)class\s+(\w+)")
-DEF_RE = re.compile(r"^(\s*)def\s+(test_\w+)\s*\(")
+DEF_RE = re.compile(r"^(\s*)(?:async\s+)?def\s+(test_\w+)\s*\(")
 
 
 def hidden_test_ids(task: pathlib.Path):

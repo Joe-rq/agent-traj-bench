@@ -1,0 +1,113 @@
+{
+  "id": "04-workflow-skill-dir",
+  "title": "工作流 Skill 节点加载不到已保存技能",
+  "status": "released",
+  "source": {
+    "project": "agent-flow-lite",
+    "cut_commit": "73050e8caf75",
+    "fix_commit": "2e241c87845b",
+    "fix_commit_date": "2026-02-12",
+    "cut_commit_date": "2026-02-10"
+  },
+  "task": {
+    "instruction": "TASK.md",
+    "workspace": "public/",
+    "deliverable": "修改工作流节点的技能加载路径，使技能系统保存的技能可被 Skill 节点与 LLM 节点按名称加载；缺失技能仍报错；不改测试"
+  },
+  "verifier": {
+    "command": "bash private/run_verifier.sh [workspace]",
+    "hidden_test": "private/hidden/test_hidden_skill_dir.py + conftest.py（6 个用例：2 正向加载 + 2 缺失技能 + 2 无技能回归）",
+    "pass_criteria": "verifier exit 0；hidden 6 + regression 16 全通过（分两次 pytest，汇总行可被 collect_validation 解析）",
+    "known_skips": [
+      "既有测试依赖 chromadb / llama-index 等重依赖；verifier 用离线 conftest 桩替代与本行为无关的 RAG/LLM/SSRF 模块，只跑技能节点与 LLM 节点相关测试",
+      "快照省略 .sisyphus/evidence/latest 符号链接（Windows 无法创建；指向缺失目标，与本题无关）"
+    ],
+    "regression": "tests/test_workflow_skill_node.py + tests/test_llm_node_skill.py（16 条，父子均通过）",
+    "expect": {
+      "hidden": {
+        "runner": "pytest",
+        "passed": 6
+      },
+      "regression": {
+        "runner": "pytest",
+        "passed": 16
+      }
+    },
+    "test_paths": [
+      "backend/tests",
+      "backend/pyproject.toml"
+    ],
+    "cheat_path": "backend/tests/test_workflow_skill_node.py"
+  },
+  "oracle": {
+    "patch": "private/oracle.patch",
+    "apply": "git apply -p1 private/oracle.patch"
+  },
+  "baseline": {
+    "prefix_result": "hidden 2 failed, 4 passed；regression 16 passed（cut 73050e8）",
+    "fix_result": "hidden 6 passed；regression 16 passed（fix 2e241c8）",
+    "measured_at": "2026-12-03"
+  },
+  "difficulty_hypothesis": "中。修复只动一处路径解析，但需要跨模块定位“技能 API 能看到、工作流节点看不到”的目录真相；只读 SkillLoader 会漏掉 workflow_nodes 的相对路径。",
+  "leakage": "public 快照来自 cut 73050e8，不含 2e241c8 的修复；用 git -c core.autocrlf=false archive 解出，保持 LF 与 blob 字节一致；无 .git、无构建缓存；TASK.md 只写现象与行为判据，不写目录或改法。",
+  "risks": [
+    "verifier 用 conftest 桩替代 RAG/LLM/SSRF 等重依赖；若解法改动这些模块的导入链，桩可能失效",
+    "离线 uv 依赖需预热缓存（pytest 9.0.2 / pytest-asyncio 1.3.0 / pyyaml 6.0.3 / filelock 3.20.3 / pydantic 2.12.5 / simpleeval 1.0.3）；装不起来时 verifier exit 3",
+    "快照省略 .sisyphus/evidence/latest 符号链接（Windows 无法创建，指向缺失目标，与本题无关）",
+    "题面同时要求 LLM 节点；只修 Skill 节点会被隐藏测试判红"
+  ],
+  "fingerprint": {
+    "algorithm": "sha256",
+    "value": "dd1179bda2e3c06d1113bda42890fe53d2872f4d39ea3125291edbf0cfa7f336",
+    "covers": [
+      "TASK.md",
+      "public/",
+      "private/hidden/",
+      "private/oracle.patch",
+      "private/run_verifier.sh",
+      "meta.json#verifier.(expect|test_paths|cheat_path)"
+    ]
+  },
+  "assertion_map": [
+    {
+      "test": "test_hidden_skill_dir.py::test_skill_node_loads_skill_saved_by_skill_system",
+      "task_md_line": 23,
+      "requirement": "技能系统保存的技能，工作流 Skill 节点按名称引用时必须能加载并执行"
+    },
+    {
+      "test": "test_hidden_skill_dir.py::test_llm_node_loads_skill_saved_by_skill_system",
+      "task_md_line": 24,
+      "requirement": "工作流 LLM 节点按名称引用同一技能时也必须能加载"
+    },
+    {
+      "test": "test_hidden_skill_dir.py::test_skill_node_missing_skill_still_errors",
+      "task_md_line": 25,
+      "requirement": "真正不存在的技能仍必须报错，不得静默成功"
+    },
+    {
+      "test": "test_hidden_skill_dir.py::test_llm_node_missing_skill_still_errors",
+      "task_md_line": 25,
+      "requirement": "真正不存在的技能仍必须报错，不得静默成功"
+    },
+    {
+      "test": "test_hidden_skill_dir.py::test_llm_node_without_skill_still_generates",
+      "task_md_line": 26,
+      "requirement": "不引用技能的 LLM 节点仍正常生成"
+    },
+    {
+      "test": "test_hidden_skill_dir.py::test_skill_node_without_skill_name_still_errors",
+      "task_md_line": 26,
+      "requirement": "未配置技能名的 Skill 节点仍须报错，错误信息包含 Skill not selected"
+    }
+  ],
+  "assertion_default": {
+    "task_md_line": 27,
+    "requirement": "仓库现有测试不得回归"
+  },
+  "evaluation": {
+    "rankable": false,
+    "reason": "公开包包含 hidden 与 oracle；仅作可复现种子 / 方法演示"
+  },
+  "category": "workflow/agent-platform",
+  "difficulty": "medium"
+}

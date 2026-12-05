@@ -1,0 +1,47 @@
+diff --git a/backend/app/core/workflow/workflow_nodes.py b/backend/app/core/workflow/workflow_nodes.py
+index 1f10c8e..caf1e9f 100644
+--- a/backend/app/core/workflow/workflow_nodes.py
++++ b/backend/app/core/workflow/workflow_nodes.py
+@@ -4,6 +4,7 @@ Workflow node execution helpers.
+ from __future__ import annotations
+ 
+ import json
++from pathlib import Path
+ from typing import Any, AsyncGenerator, Callable
+ 
+ from app.core.llm import chat_completion_stream
+@@ -16,6 +17,10 @@ from app.core.workflow.workflow_context import ExecutionContext, safe_eval
+ GetInput = Callable[[str, ExecutionContext], Any]
+ 
+ 
++def _get_skills_dir() -> Path:
++    return Path(__file__).resolve().parents[3] / "data" / "skills"
++
++
+ async def execute_start_node(
+     node: dict, ctx: ExecutionContext
+ ) -> AsyncGenerator[dict, None]:
+@@ -46,10 +51,7 @@ async def execute_llm_node(
+ 
+     if skill_name:
+         try:
+-            from pathlib import Path
+-            from app.core.config import settings
+-
+-            skills_dir = Path(__file__).parent.parent.parent / "data" / "skills"
++            skills_dir = _get_skills_dir()
+             skill_loader = SkillLoader(skills_dir)
+             skill = skill_loader.get_skill(skill_name)
+ 
+@@ -207,10 +209,7 @@ async def execute_skill_node(
+ 
+     # Load the skill
+     try:
+-        from pathlib import Path
+-        from app.core.config import settings
+-
+-        skills_dir = Path(__file__).parent.parent.parent / "data" / "skills"
++        skills_dir = _get_skills_dir()
+         skill_loader = SkillLoader(skills_dir)
+         skill = skill_loader.get_skill(skill_name)
+     except Exception as exc:

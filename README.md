@@ -1,14 +1,14 @@
 # agent-traj-bench
 
-从真实 AI 编程轨迹里切出来的可验证修复任务。每道题来自一次真实的「AI 写错 → 评审指出 → 修复」：工作区是修复前的代码，隐藏测试取自修复提交，另附参考解。种子集，目前 2 道题。
+从真实 AI 编程轨迹里切出来的可验证修复任务。每道题来自一次真实的「AI 写错 → 评审指出 → 修复」：工作区是修复前的代码，隐藏测试取自修复提交，另附参考解。种子集，目前 3 道题。
 
 公开包定位为**可复现种子 / 方法演示**：`evaluation.rankable=false`，hidden 与 oracle 都在包里，不能用于模型排名。
 
-Verifiable repair tasks mined from real AI coding sessions. Each task ships a pre-fix workspace, the hidden tests from the real fix commit, a reference patch, and a verifier. Seed set: 2 tasks. Public seed only: hidden tests and oracle are included, so `evaluation.rankable=false`.
+Verifiable repair tasks mined from real AI coding sessions. Each task ships a pre-fix workspace, the hidden tests from the real fix commit, a reference patch, and a verifier. Seed set: 3 tasks. Public seed only: hidden tests and oracle are included, so `evaluation.rankable=false`.
 
 ## 不是什么
 
-- 不是模型排行榜。只有 2 道题、每题 1–3 次干净 agent 实跑，单次结果有随机性。
+- 不是模型排行榜。只有 3 道题、每题 2 次干净 agent 实跑，单次结果有随机性。
 - 不是「猜谜」。隐藏测试和参考解都放在仓库里，题面写明了要修什么；「隐藏」靠评分时才把测试注入工作区来保证，不靠保密。
 - 不是匿名数据。题面和代码来自作者自己的项目（alpha-lab、ReJev），许可见下。
 
@@ -25,7 +25,8 @@ tasks/<id>/
     run_verifier.sh  评分器：注入隐藏测试并运行，退出码即判分
   meta.json          来源提交、基准结果、已知跳过项
 scripts/
-  selfcheck.sh       逐题自检：检查 public 泄漏，public 上应失败，打上 oracle 应通过
+  selfcheck.sh       逐题自检：verify_meta / 泄漏 / public 红 / oracle 绿 / 改测试探针
+  verify_meta.py     校验 assertion_map、expect、test_paths 与 evaluation
   check_leaks.py     检查 public/ 是否混入答案侧材料
   run_task.sh        用 Codex 沙箱跑一道题并评分
   scan_release.py    发布前扫描本机路径、邮箱、疑似密钥
@@ -75,6 +76,7 @@ bash scripts/run_task.sh tasks/02-rejev-analysis-guardrails run-01
 |---|---|---|---|---|---|---|
 | `01-afm-registration-gate` | afm 候选登记：关键字参数被误判为字段 | cli/静态分析 | 低—中 | 9 | 233 | 3 failed, 6 passed |
 | `02-rejev-analysis-guardrails` | ReJev 分析护栏：大小写绕过、行序敏感、裸异常 | 数值确定性/文件系统安全 | 中—高 | 24 | — | 2 failures, 1 error |
+| `04-workflow-skill-dir` | 工作流 Skill 节点加载不到已保存技能 | 工作流/智能体平台 | 中 | 6 | 16 | 2 failed, 4 passed |
 
 每题的环境依赖见 `private/run_verifier.sh` 原文；`run_task.sh` 会给 agent 预装同样的依赖。
 
@@ -102,15 +104,17 @@ HuggingFace 上的同一份数据：[`joe-q/agent-traj-bench`](https://huggingfa
 
 - 01：来源项目 `alpha-lab`，切点 `9e74f71`（2026-09-24，修复前最后一次改动 `src/afm/registration.py` 的提交；该文件与修复父提交 `054c455` 字节相同），修复提交 `8bc6356`（2026-11-27）。
 - 02：来源项目 `ReJev`，切点 `211f035`（2026-11-05，即修复提交的父提交），修复提交 `6489aab`（2026-11-05）。
+- 04：来源项目 `agent-flow-lite`，切点 `73050e8`（2026-02-12），修复提交 `2e241c8`（2026-02-12）。
 
-代码（`scripts/`、`tasks/*/public`、`tasks/*/private`）采用 MIT；题面、`meta.json`、`validation/`、`dataset/` 采用 CC BY 4.0。详见 `LICENSE` 与 `LICENSE-DATA`。两个来源项目都是作者本人的项目，发布文件截至切点没有其他人的提交。
+代码（`scripts/`、`tasks/*/public`、`tasks/*/private`）采用 MIT；题面、`meta.json`、`validation/`、`dataset/` 采用 CC BY 4.0。详见 `LICENSE` 与 `LICENSE-DATA`。三个来源项目都是作者本人的项目，发布文件截至切点没有其他人的提交。
 
 ## 局限与已知问题
 
-- **题少、实跑次数少**：2 道题，每题 1–3 次，不足以给模型排名，只够展示格式与验证方式。
+- **题少、实跑次数少**：3 道题，每题 2 次，不足以给模型排名，只够展示格式与验证方式。
 - **题面是中文**，代码注释和标识符是英文。
 - **01 的工作区比修复前旧两个月**：为了避开与本题无关的仓库演进，切在修复前最后一次改动目标文件的提交；`tests/` 里有一部分用例在动手前就是红的（依赖网络、`.git` 或未随包发布的目录），题面附带的 `ENVIRONMENT.md` 已明确告知 agent 不要把既有失败算成回归，评分器也只跑隐藏测试和 233 条登记相关回归。
 - **02 有一条用例依赖大小写不敏感文件系统**：`test_output_guard_case_insensitive_fs` 在 macOS APFS 默认卷上真实执行，在多数 Linux CI 上会 skip；`meta.json` 已注明。
+- **04 的 verifier 需要预热 uv 离线缓存**：pytest 9.0.2 / pytest-asyncio / pyyaml / filelock / pydantic / simpleeval；装不起来时 verifier 退出码 3，不混进题目失败。
 - **单次实跑有随机性**：agent 的改动路径不固定，同一道题不同次可能通过也可能漏项（未发布的 03 两次实跑就一次 7 失败、一次 8 失败）。
 - **答案公开**：参考解和隐藏测试都在仓库里。如果拿它评测，模型不应能看到本仓库。**因此本包是种子/方法演示，不是 leaderboard；`evaluation.rankable=false`。**
 

@@ -45,10 +45,18 @@
         "pass_pow_k": {
           "2": 1.0
         }
+      },
+      "04-workflow-skill-dir": {
+        "attempts": 2,
+        "passes": 2,
+        "pass_at_1": 1.0,
+        "pass_pow_k": {
+          "2": 1.0
+        }
       }
     },
     "aggregate": {
-      "tasks": 2,
+      "tasks": 3,
       "pass_at_1": 1.0,
       "pass_pow_2": 1.0,
       "pass_pow_3": null,
@@ -144,6 +152,52 @@
         "reasoning_output_tokens": 1324
       },
       "notes": "新 verifier 重跑发布包；发布 meta 指纹由 make_release 按瘦身后的 public 重算。"
+    },
+    {
+      "task": "04-workflow-skill-dir",
+      "run": "run-07",
+      "date": "2026-12-05",
+      "package": "full-snapshot",
+      "result": "pass",
+      "hidden_tests": "6 passed",
+      "regression": "16 passed",
+      "changed_files": [
+        "backend/app/api/skill.py",
+        "backend/app/core/skill/skill_loader.py",
+        "backend/app/core/workflow/workflow_nodes.py"
+      ],
+      "changed_lines": 22,
+      "agent_patch": "validation/patches/04-workflow-skill-dir.run-07.patch",
+      "agent_seconds_approx": 116,
+      "usage": {
+        "input_tokens": 371735,
+        "cached_input_tokens": 322816,
+        "output_tokens": 3832,
+        "reasoning_output_tokens": 958
+      },
+      "notes": "新 verifier 重跑：评分前还原 backend/tests 与 backend/pyproject.toml，按 expect 校验 6/16。"
+    },
+    {
+      "task": "04-workflow-skill-dir",
+      "run": "run-08",
+      "date": "2026-12-05",
+      "package": "release",
+      "result": "pass",
+      "hidden_tests": "6 passed",
+      "regression": "16 passed",
+      "changed_files": [
+        "backend/app/core/workflow/workflow_nodes.py"
+      ],
+      "changed_lines": 14,
+      "agent_patch": "validation/patches/04-workflow-skill-dir.run-08.patch",
+      "agent_seconds_approx": 126,
+      "usage": {
+        "input_tokens": 480729,
+        "cached_input_tokens": 433536,
+        "output_tokens": 4020,
+        "reasoning_output_tokens": 939
+      },
+      "notes": "新 verifier 重跑发布包（只带 backend）；发布 meta 指纹由 make_release 按瘦身后的 public 重算。"
     }
   ]
 }
