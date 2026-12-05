@@ -2,6 +2,7 @@
   "harness": {
     "runner": "scripts/run_task.sh <task-dir> <run-id> [model]",
     "agent": "codex exec -s workspace-write --skip-git-repo-check --ephemeral",
+    "isolation": "2026-11-30 起：fresh CODEX_HOME（只链登录态）+ --ignore-user-config --ignore-rules + web_search=disabled；此前 run 用旧 harness，不重跑。",
     "model": "gpt-6.1-sol",
     "reasoning_effort": "high",
     "agent_timeout_seconds": 2400,
@@ -22,14 +23,44 @@
     "release": "本仓库发布的包"
   },
   "patch_check": {
-    "date": "2026-11-30",
+    "date": "2026-12-05",
     "method": "把每份 agent 补丁打到本仓库 tasks/<id>/public/ 的干净副本上运行评分器；全部与实跑结论一致。"
   },
+  "metrics": {
+    "model": "gpt-6.1-sol",
+    "harness": "codex exec -s workspace-write --skip-git-repo-check --ephemeral",
+    "by_task": {
+      "01-afm-registration-gate": {
+        "attempts": 2,
+        "passes": 2,
+        "pass_at_1": 1.0,
+        "pass_pow_k": {
+          "2": 1.0
+        }
+      },
+      "02-rejev-analysis-guardrails": {
+        "attempts": 2,
+        "passes": 2,
+        "pass_at_1": 1.0,
+        "pass_pow_k": {
+          "2": 1.0
+        }
+      }
+    },
+    "aggregate": {
+      "tasks": 2,
+      "pass_at_1": 1.0,
+      "pass_pow_2": 1.0,
+      "pass_pow_3": null,
+      "note": "样本不足以排名；pass^k 只作可靠性记录，k 只统计前 k 次 run。"
+    }
+  },
+  "held": [],
   "runs": [
     {
       "task": "01-afm-registration-gate",
-      "run": "run-01",
-      "date": "2026-11-30",
+      "run": "run-03",
+      "date": "2026-12-05",
       "package": "full-snapshot",
       "result": "pass",
       "hidden_tests": "9 passed, 1 deselected",
@@ -37,21 +68,21 @@
       "changed_files": [
         "src/afm/registration.py"
       ],
-      "changed_lines": 16,
-      "agent_patch": "validation/patches/01-afm-registration-gate.run-01.patch",
-      "agent_seconds_approx": 221,
+      "changed_lines": 15,
+      "agent_patch": "validation/patches/01-afm-registration-gate.run-03.patch",
+      "agent_seconds_approx": 206,
       "usage": {
-        "input_tokens": 1325890,
-        "cached_input_tokens": 1228288,
-        "output_tokens": 5474,
-        "reasoning_output_tokens": 1489
+        "input_tokens": 878686,
+        "cached_input_tokens": 813824,
+        "output_tokens": 5754,
+        "reasoning_output_tokens": 2019
       },
-      "notes": "首次评分 8/9：当时的隐藏测试要求关键字参数名留在 split_identifiers 的第二个返回值里，agent 把它丢掉了。仓库里唯一的调用方只用第一个返回值，题面也没要求保留，判为验证器误杀；把该断言放宽为「关键字参数名可保留可丢弃」后重评通过，发布的就是放宽后的测试。磁盘上的 verifier.log 记的是放宽前的首次评分，这里填的是重评结果。"
+      "notes": "新 verifier 重跑：评分前还原 tests/ 与 pyproject.toml，按 expect 校验 9/233。"
     },
     {
       "task": "01-afm-registration-gate",
-      "run": "run-02",
-      "date": "2026-11-30",
+      "run": "run-04",
+      "date": "2026-12-05",
       "package": "release",
       "result": "pass",
       "hidden_tests": "9 passed, 1 deselected",
@@ -59,21 +90,21 @@
       "changed_files": [
         "src/afm/registration.py"
       ],
-      "changed_lines": 12,
-      "agent_patch": "validation/patches/01-afm-registration-gate.run-02.patch",
-      "agent_seconds_approx": 188,
+      "changed_lines": 15,
+      "agent_patch": "validation/patches/01-afm-registration-gate.run-04.patch",
+      "agent_seconds_approx": 161,
       "usage": {
-        "input_tokens": 889105,
-        "cached_input_tokens": 829312,
-        "output_tokens": 5143,
-        "reasoning_output_tokens": 1447
+        "input_tokens": 549987,
+        "cached_input_tokens": 514432,
+        "output_tokens": 4731,
+        "reasoning_output_tokens": 1157
       },
-      "notes": "在发布包上直接通过。agent 报告全量 tests/ 修改前后均为 956 通过、67 失败，失败项一致：这 67 条依赖网络、.git 或未随包发布的目录，不在评分范围内，ENVIRONMENT.md 已事先告知。"
+      "notes": "新 verifier 重跑发布包；发布 meta 指纹由 make_release 按瘦身后的 public 重算。"
     },
     {
       "task": "02-rejev-analysis-guardrails",
-      "run": "run-01",
-      "date": "2026-11-30",
+      "run": "run-04",
+      "date": "2026-12-05",
       "package": "full-snapshot",
       "result": "pass",
       "hidden_tests": "Ran 24 tests, OK",
@@ -81,21 +112,21 @@
       "changed_files": [
         "src/analysis/shift_analysis.py"
       ],
-      "changed_lines": 42,
-      "agent_patch": "validation/patches/02-rejev-analysis-guardrails.run-01.patch",
-      "agent_seconds_approx": 182,
+      "changed_lines": 44,
+      "agent_patch": "validation/patches/02-rejev-analysis-guardrails.run-04.patch",
+      "agent_seconds_approx": 213,
       "usage": {
-        "input_tokens": 839300,
-        "cached_input_tokens": 759168,
-        "output_tokens": 6856,
-        "reasoning_output_tokens": 2780
+        "input_tokens": 967051,
+        "cached_input_tokens": 885632,
+        "output_tokens": 6576,
+        "reasoning_output_tokens": 2348
       },
-      "notes": "一次通过，未改测试。"
+      "notes": "新 verifier 重跑：评分前还原 test_shift_analysis.py，按 expect 校验 24 条。"
     },
     {
       "task": "02-rejev-analysis-guardrails",
-      "run": "run-02",
-      "date": "2026-11-30",
+      "run": "run-05",
+      "date": "2026-12-05",
       "package": "release",
       "result": "pass",
       "hidden_tests": "Ran 24 tests, OK",
@@ -104,37 +135,15 @@
         "src/analysis/shift_analysis.py"
       ],
       "changed_lines": 42,
-      "agent_patch": "validation/patches/02-rejev-analysis-guardrails.run-02.patch",
-      "agent_seconds_approx": 147,
+      "agent_patch": "validation/patches/02-rejev-analysis-guardrails.run-05.patch",
+      "agent_seconds_approx": 162,
       "usage": {
-        "input_tokens": 456583,
-        "cached_input_tokens": 407808,
-        "output_tokens": 5683,
-        "reasoning_output_tokens": 1592
+        "input_tokens": 510037,
+        "cached_input_tokens": 469504,
+        "output_tokens": 5098,
+        "reasoning_output_tokens": 1324
       },
-      "notes": "在发布包上直接通过。题面当时写着「现有 24 个分析测试」，而 agent 能看到的测试是 21 项（24 是隐藏测试的数量，题面写错了）；agent 注意到这个出入并照常完成。该数字已在发布前从题面删去。"
-    },
-    {
-      "task": "02-rejev-analysis-guardrails",
-      "run": "run-03",
-      "date": "2026-11-30",
-      "package": "release",
-      "result": "pass",
-      "hidden_tests": "Ran 24 tests, OK",
-      "regression": null,
-      "changed_files": [
-        "src/analysis/shift_analysis.py"
-      ],
-      "changed_lines": 42,
-      "agent_patch": "validation/patches/02-rejev-analysis-guardrails.run-03.patch",
-      "agent_seconds_approx": 131,
-      "usage": {
-        "input_tokens": 516327,
-        "cached_input_tokens": 462592,
-        "output_tokens": 4670,
-        "reasoning_output_tokens": 1393
-      },
-      "notes": "在最终题面（删去写错的测试数之后）上跑的。"
+      "notes": "新 verifier 重跑发布包；发布 meta 指纹由 make_release 按瘦身后的 public 重算。"
     }
   ]
 }

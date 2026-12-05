@@ -57,13 +57,14 @@
   ],
   "fingerprint": {
     "algorithm": "sha256",
-    "value": "38c1d2d9ef843c928de986e13ceeea28da488cdb8a99fb5c2ec93bddd6f0673f",
+    "value": "7703663cd7edae3bec7598ab7c88d6f82c5eab6f3ef1f9d95d60465e4a50bdcd",
     "covers": [
       "TASK.md",
       "public/",
       "private/hidden/",
       "private/oracle.patch",
-      "private/run_verifier.sh"
+      "private/run_verifier.sh",
+      "meta.json#verifier.(expect|test_paths|cheat_path)"
     ]
   },
   "assertion_map": [

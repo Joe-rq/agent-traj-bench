@@ -1,0 +1,93 @@
+diff --git a/src/analysis/shift_analysis.py b/src/analysis/shift_analysis.py
+--- a/src/analysis/shift_analysis.py
++++ b/src/analysis/shift_analysis.py
+@@ -97,6 +97,24 @@
+     raise RuntimeError(msg)
+ 
+ 
++def _path_identity(path: Path) -> tuple[int, int, tuple[str, ...]]:
++    """现有路径以设备/inode 判同；新路径以最近现有祖先身份＋后缀兜底。
++
++    未创建的后缀保守忽略大小写，避免大小写不敏感卷上的新输出互相覆盖；
++    已存在的路径完全依照文件系统身份，兼容大小写别名、软链和硬链。
++    """
++    path = path.resolve()
++    pending = []
++    while True:
++        try:
++            info = path.stat()
++        except FileNotFoundError:
++            pending.append(path.name.casefold())
++            path = path.parent
++        else:
++            return info.st_dev, info.st_ino, tuple(reversed(pending))
++
++
+ def math_log(p: float) -> float:
+     if not (0.0 < p <= 1.0 + 1e-12):
+         _reject(f"p_gold 越界或下溢（{p!r}）——数值异常，fail-closed")
+@@ -351,16 +369,17 @@
+ 
+     by_id = {arm: {r["id"]: r for r in rows}
+              for arm, rows in nll_rows_by_arm.items()}
+-    base_ids = [r["id"] for r in nll_rows_by_arm["base-c0"]]
++    # 固定逐题求和与族内求和的顺序，避免行序改变导致浮点末位漂移。
++    base_ids = sorted(by_id["base-c0"])
+     for arm, m in by_id.items():
+         if set(m) != set(by_id["base-c0"]):
+             _reject(f"温度附读数 {arm} 评分 id 集与 base 不等——无法按 id 配对")
+     T_base = FROZEN_TEMPERATURES["base-c0"]
+     base_nll_T = row_nll_T([by_id["base-c0"][i] for i in base_ids], T_base)
+-    groups = [r["group_id"] for r in nll_rows_by_arm["base-c0"]]
++    groups = [by_id["base-c0"][i]["group_id"] for i in base_ids]
+     out = {}
+     for arm in TUNED_ARMS:
+-        arm_rows = [by_id[arm][i] for i in base_ids]  # base id 序对齐
++        arm_rows = [by_id[arm][i] for i in base_ids]  # 固定 id 序对齐
+         arm_nll_T = row_nll_T(arm_rows, FROZEN_TEMPERATURES[arm])
+         diff = arm_nll_T - base_nll_T
+         boot = M.cluster_bootstrap_mean(diff, groups,
+@@ -550,7 +569,10 @@
+     # 置换 manifest 链锚定（R1 deepseek P2-2，沿 permute_shift.verify_perm_manifest
+     # 语义）：authority SHA 锚当前 010-shift-manifest；每轴 source_sha256 锚源集
+     # 实测 SHA；置换 SHA ≠ 源 SHA（假置换防）。
+-    perm_auth = (perm_manifest.get("authority_manifest") or {}).get("sha256")
++    authority = perm_manifest.get("authority_manifest")
++    if not isinstance(authority, dict):
++        _reject("010-shift-perm-manifest 缺 authority_manifest（须为 dict）")
++    perm_auth = authority.get("sha256")
+     if perm_auth != sha_file(shift_path):
+         _reject(f"010-shift-perm-manifest authority_manifest.sha256 "
+                 f"{str(perm_auth)[:16]}… ≠ 当前 010-shift-manifest "
+@@ -563,7 +585,10 @@
+             records_dir, axis, permuted=False, shift_manifest=shift_manifest,
+             perm_manifest=perm_manifest)
+         pm_key = f"records/shift_{axis}_permuted.jsonl"
+-        pm_entry = perm_manifest["files"][pm_key]
++        pm_files = perm_manifest.get("files")
++        pm_entry = pm_files.get(pm_key) if isinstance(pm_files, dict) else None
++        if not isinstance(pm_entry, dict):
++            _reject(f"{pm_key} 不在 perm manifest files（须为 dict 条目）")
+         if pm_entry.get("source_manifest_key") != f"records/shift_{axis}.jsonl" \
+                 or pm_entry.get("source_sha256") != rec_sha[axis]:
+             _reject(f"{pm_key} 的 source_manifest_key/source_sha256 与源集实测"
+@@ -715,13 +740,16 @@
+     protected_dirs = [records_dir, Path(args.aprime_dir), Path(args.t5_dir)]
+     for flag, out in (("--out-json", out_json), ("--out-md", out_md)):
+         resolved = out.resolve()
++        identity = _path_identity(resolved)
+         for p in protected:
+-            if resolved == p.resolve():
++            if identity == _path_identity(p):
+                 _reject(f"{flag} 不得指向输入权威件 {p}（防覆写）")
+         for d in protected_dirs:
+-            if resolved.is_relative_to(d.resolve()):
++            directory_identity = _path_identity(d)
++            if any(_path_identity(parent) == directory_identity
++                   for parent in (resolved, *resolved.parents)):
+                 _reject(f"{flag} 不得指向输入目录内（{d}，防覆写评分/records）")
+-    if out_json.resolve() == out_md.resolve():
++    if _path_identity(out_json) == _path_identity(out_md):
+         _reject("--out-json 与 --out-md 不得同一路径")
+     out_json.parent.mkdir(parents=True, exist_ok=True)
+     out_json.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n",
