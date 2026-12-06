@@ -1,0 +1,118 @@
+{
+  "id": "09-workflow-condition-compat",
+  "title": "工作流条件表达式与历史条件边的兼容性",
+  "status": "released",
+  "source": {
+    "project": "agent-flow-lite",
+    "cut_commit": "4f91ed843a67",
+    "fix_commit": "02bddc7065c3",
+    "fix_commit_date": "2026-02-12",
+    "cut_commit_date": "2026-02-12"
+  },
+  "task": {
+    "instruction": "TASK.md",
+    "workspace": "public/",
+    "deliverable": "让旧条件表达式 A contains B 与缺失 sourceHandle 的历史条件边继续可用，同时保持既有 in 表达式、UUID 节点 ID 与显式 true/false 分支行为不变"
+  },
+  "verifier": {
+    "command": "bash private/run_verifier.sh [workspace]",
+    "hidden_test": "private/hidden/test_hidden_condition_compat.py：7 条行为用例。contains 真/假、大小写不敏感且引号内 contains 不被误改写、引擎按 contains 条件走 true 分支、缺失 sourceHandle 的条件边仍能流转、显式 true/false 边语义不变、in 表达式与 UUID 模板不回归。",
+    "pass_criteria": "verifier exit 0；hidden 7 passed + regression 9 passed（分两行输出 pytest 同形汇总，可被 collect_validation 解析）",
+    "known_skips": [
+      "不测试 TOCTOU / 环检测 / API 层清理：这些属于 4f91ed8 的相邻加固，题面未要求",
+      "不测试一次表达式里出现多个 contains、复杂括号或非字符串操作数：修复的状态机只改写第一个独立 contains，题面只要求旧格式 A contains B",
+      "不跑 tests/test_workflow_skill_node.py：它在 cut 上 import app.api.skill，离线环境缺 fastapi，会变成 setup 错误；回归改用 test_workflow_engine.py + test_llm_node_skill.py（9 条）",
+      "不评估 02bddc7 新增的测试文件本身；oracle 只含 workflow_context.py 与 workflow_engine.py 的产品 hunk"
+    ],
+    "regression": "backend/tests/test_workflow_engine.py + backend/tests/test_llm_node_skill.py（9 条）",
+    "expect": {
+      "hidden": {
+        "runner": "pytest",
+        "passed": 7
+      },
+      "regression": {
+        "runner": "pytest",
+        "passed": 9
+      }
+    },
+    "test_paths": [
+      "backend/tests",
+      "backend/pyproject.toml"
+    ],
+    "cheat_path": "backend/tests/test_workflow_engine.py"
+  },
+  "oracle": {
+    "patch": "private/oracle.patch",
+    "apply": "git apply -p1 private/oracle.patch"
+  },
+  "baseline": {
+    "prefix_result": "hidden 5 failed, 2 passed；regression 9 passed（cut 4f91ed8）",
+    "fix_result": "hidden 7 passed；regression 9 passed（cut + private/oracle.patch）",
+    "measured_at": "2026-12-04"
+  },
+  "difficulty_hypothesis": "中低。两个兼容点方向相反：contains 要恢复旧语法并保持操作数顺序，sourceHandle 要放宽历史边但不能让显式 true/false 边串台。解题者需要同时跑条件求值与引擎路由；只修 contains 或只修边都会有一半隐藏用例红。",
+  "leakage": "public 来自 cut 4f91ed8 的 git archive（LF，361 文件）；排除 .sisyphus/evidence/latest 符号链接，以及 docs/archive/（内含旧版手写 contains 解析和拓扑排序/环检测实现，属答案侧提示）。无 .git、node_modules、.venv；grep 未发现本机绝对路径或密钥。TASK.md 只写现象与行为判据。",
+  "risks": [
+    "修复提交 02bddc7 的标题是 test(...)，产品改动与测试混在一起；oracle 已按 hunk 裁成两个产品文件",
+    "contains 改写只处理第一个独立出现的关键字，且要求左右操作数非空；隐藏测试按题面的旧格式 A contains B 出题，不覆盖更复杂的表达式",
+    "隐藏测试直接构造 Workflow 模型并调用 WorkflowEngine；若解题者改 API 边界与构造函数签名，可能被误杀。题面验收 1 已写明用工作流模型构造引擎",
+    "simpleeval 1.0.3 对旧 contains 表达式抛 SyntaxError，cut 的 safe_eval 未捕获，父提交红表现为条件节点异常而非静默 false；与题面「报错/中断」一致",
+    "public 的 docs/workflow-tutorials.md 展示了 in 表达式用法；这是 cut 自带产品文档，不包含 contains 修复实现",
+    "回归集不含 test_workflow_skill_node.py（fastapi 不在离线缓存）；若后续在评分环境预热 fastapi，可再扩"
+  ],
+  "fingerprint": {
+    "algorithm": "sha256",
+    "value": "77f78877b823c214b5a7f632c1ec5ecf7f74325de461f47165408c55b124e7c8",
+    "covers": [
+      "TASK.md",
+      "public/",
+      "private/hidden/",
+      "private/oracle.patch",
+      "private/run_verifier.sh",
+      "meta.json#verifier.(expect|test_paths|cheat_path)"
+    ]
+  },
+  "assertion_map": [
+    {
+      "test": "test_hidden_condition_compat.py::test_contains_expression_true",
+      "task_md_line": 12,
+      "requirement": "A contains B 在包含时为 true"
+    },
+    {
+      "test": "test_hidden_condition_compat.py::test_contains_expression_false",
+      "task_md_line": 12,
+      "requirement": "A contains B 在不包含时为 false"
+    },
+    {
+      "test": "test_hidden_condition_compat.py::test_contains_keyword_is_case_insensitive_and_quoted_literal_is_kept",
+      "task_md_line": 13,
+      "requirement": "contains 大小写不敏感且字符串字面量不被误改写"
+    },
+    {
+      "test": "test_hidden_condition_compat.py::test_engine_routes_contains_condition_to_true_branch",
+      "task_md_line": 12,
+      "requirement": "contains 条件为真时路由到 true 分支"
+    },
+    {
+      "test": "test_hidden_condition_compat.py::test_unlabeled_condition_edge_still_routes",
+      "task_md_line": 14,
+      "requirement": "缺失 sourceHandle 的历史条件边仍能流转"
+    },
+    {
+      "test": "test_hidden_condition_compat.py::test_labeled_condition_edges_keep_their_meaning",
+      "task_md_line": 14,
+      "requirement": "显式 true/false 边语义不变"
+    },
+    {
+      "test": "test_hidden_condition_compat.py::test_in_expression_and_uuid_template_do_not_regress",
+      "task_md_line": 15,
+      "requirement": "in 表达式与 UUID 模板不回归"
+    }
+  ],
+  "evaluation": {
+    "rankable": false,
+    "reason": "公开包包含 hidden 与 oracle；仅作可复现种子 / 方法演示"
+  },
+  "category": "backend-expression/workflow",
+  "difficulty": "low-medium"
+}

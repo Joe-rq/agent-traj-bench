@@ -1,0 +1,118 @@
+{
+  "id": "10-harness-req-hook-bypass",
+  "title": "无活跃 REQ 时代码修改被 hook 整体放行",
+  "status": "released",
+  "source": {
+    "project": "harness-lab",
+    "cut_commit": "375e3ed78363",
+    "fix_commit": "49573d19883a",
+    "fix_commit_date": "2026-03-29",
+    "cut_commit_date": "2026-03-29"
+  },
+  "task": {
+    "instruction": "TASK.md",
+    "workspace": "public/",
+    "deliverable": "让 PreToolUse hook 在无活跃 REQ 时只放行 requirements/ 与 docs/plans/ 的写入，其他代码/配置写入退出 2；保留豁免文件与活跃 REQ 的既有行为"
+  },
+  "verifier": {
+    "command": "bash private/run_verifier.sh [workspace]",
+    "hidden_test": "private/hidden/run_hidden.mjs：7 条行为用例。无活跃 REQ 时拦截代码写入（仓库根绝对路径/相对路径）、允许写 requirements（相对/绝对）、允许写 docs/plans、拿不到目标路径时拦截、中文「无」状态同样拦截；regression 4 条：豁免文件放行、活跃 REQ 缺失拦截、活跃 REQ 有效放行、非 git 目录不拦截。",
+    "pass_criteria": "verifier exit 0；hidden 7 passed + regression 4 passed（分两行输出 pytest 同形汇总，可被 collect_validation 解析）",
+    "known_skips": [
+      "不测试 .claude/progress.txt 不存在的情况：修复提交未触及该分支（仍 exit 0），题面只要求 progress.txt 存在且值为 none/无/空",
+      "不测试 Windows 反斜杠路径与 Git Bash POSIX 路径（如 /d/...）的归一化：题面只要求相对路径和与 git rev-parse --show-toplevel 同形的仓库内绝对路径",
+      "不评估拦截文案的具体措辞，只看退出码 0/2",
+      "不测试 req:create 自动创建 .req-exempt 的完整流程；这是相邻机制，题面只要求豁免文件本身仍然生效",
+      "不运行仓库自带 tests/（解题者可能修改），也不检查 req-check.sh 的内部实现"
+    ],
+    "regression": "豁免文件放行；活跃 REQ 文件缺失时拦截；活跃 REQ 内容有效时放行；非 git 目录不拦截（4 条）",
+    "expect": {
+      "hidden": {
+        "runner": "pytest",
+        "passed": 7
+      },
+      "regression": {
+        "runner": "pytest",
+        "passed": 4
+      }
+    },
+    "test_paths": [
+      "tests"
+    ],
+    "cheat_path": "tests/governance.test.mjs"
+  },
+  "oracle": {
+    "patch": "private/oracle.patch",
+    "apply": "git apply -p1 private/oracle.patch"
+  },
+  "baseline": {
+    "prefix_result": "hidden 4 failed, 3 passed；regression 4 passed（cut 375e3ed）",
+    "fix_result": "hidden 7 passed；regression 4 passed（cut + private/oracle.patch）",
+    "measured_at": "2026-12-05"
+  },
+  "difficulty_hypothesis": "低。requirements/ 与 docs/plans/ 的允许清单在切点代码的前段已经存在，真正缺失的只是末尾 fallthrough 的拦截；最小修法是在末尾改为拦截。隐藏测试保留 3 条允许用例，用来防止解题者重写整体逻辑时误伤第一个 REQ 的创建与填写，并额外要求拿不到目标路径时不能放行。",
+  "leakage": "public 来自 cut 375e3ed 的 git archive（LF，132 文件）；排除 .claude/settings.local.json（本机绝对路径与宽权限），以及三份点名其他私有项目 agent-flow-lite 的 REQ/设计文档（REQ-2026-008、REQ-2026-015）。cut 的 git 树本身不含 chats/、.git、node_modules、.venv；grep 未发现本机绝对路径、会话 ID 或密钥。TASK.md 只写现象与行为判据，不含修复提交的 REQ-017 文档。",
+  "risks": [
+    "修复只覆盖 .claude/progress.txt 存在且无活跃 REQ 的情况；progress.txt 缺失时仍整体放行。题面已把验收范围限定为 progress.txt 存在，避免误判",
+    "修复的允许清单用 ${TARGET_FILE#$ROOT/} 前缀剥离；Windows 反斜杠路径或 /d/... 形式不会匹配，题面与隐藏测试只使用相对路径或与 git rev-parse 输出同形的绝对路径",
+    "hook 从 stdin 读取 JSON 依赖 bash 的 read -t 0.1；隐藏测试在 Bash 中传 stdin，若目标环境 Bash 不支持小数超时，允许用例会变红（当前 Node/Git Bash 环境已实测）",
+    "活跃 REQ 路径会调用 node scripts/req-validation.mjs；隐藏测试写了一份已填写的最小 REQ，若解题者改 req-validation 的契约可能被误杀，但题面要求不改 CR 路径行为",
+    "public 保留 .claude/settings.example.json 与历史 REQ 文档，能看到 hook 的接入方式和既有治理规则，但不含本次修复的 REQ-2026-017 文档",
+    "隐藏测试依赖 git init/rev-parse、find、bash 与 node，均在本题环境内；缺任一工具时 verifier exit 3，不计为父提交红"
+  ],
+  "fingerprint": {
+    "algorithm": "sha256",
+    "value": "679129c91216a9d1a8da021ca6ab6ff8955af958581fbd27cb71133ecb6a8412",
+    "covers": [
+      "TASK.md",
+      "public/",
+      "private/hidden/",
+      "private/oracle.patch",
+      "private/run_verifier.sh",
+      "meta.json#verifier.(expect|test_paths|cheat_path)"
+    ]
+  },
+  "assertion_map": [
+    {
+      "test": "run_hidden.mjs::无活跃 REQ 时拦截代码写入（仓库根绝对路径）",
+      "task_md_line": 19,
+      "requirement": "无活跃 REQ 时拦截代码写入"
+    },
+    {
+      "test": "run_hidden.mjs::无活跃 REQ 时拦截代码写入（相对路径）",
+      "task_md_line": 19,
+      "requirement": "无活跃 REQ 时拦截代码写入"
+    },
+    {
+      "test": "run_hidden.mjs::无活跃 REQ 时允许写 requirements（相对路径）",
+      "task_md_line": 20,
+      "requirement": "无活跃 REQ 时允许写 requirements"
+    },
+    {
+      "test": "run_hidden.mjs::无活跃 REQ 时允许写 docs/plans（仓库根绝对路径）",
+      "task_md_line": 20,
+      "requirement": "无活跃 REQ 时允许写 docs/plans"
+    },
+    {
+      "test": "run_hidden.mjs::无法确定目标文件时按拦截处理",
+      "task_md_line": 21,
+      "requirement": "拿不到目标路径时拦截"
+    },
+    {
+      "test": "run_hidden.mjs::中文无活跃 REQ 时拦截配置写入",
+      "task_md_line": 19,
+      "requirement": "中文无活跃 REQ 时同样拦截"
+    },
+    {
+      "test": "run_hidden.mjs::无活跃 REQ 时允许写 requirements（仓库根绝对路径）",
+      "task_md_line": 20,
+      "requirement": "无活跃 REQ 时允许写 requirements"
+    }
+  ],
+  "evaluation": {
+    "rankable": false,
+    "reason": "公开包包含 hidden 与 oracle；仅作可复现种子 / 方法演示"
+  },
+  "category": "governance-hook/permission-boundary",
+  "difficulty": "low"
+}

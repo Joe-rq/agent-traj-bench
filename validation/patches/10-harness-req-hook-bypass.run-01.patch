@@ -1,0 +1,15 @@
+diff --git a/scripts/req-check.sh b/scripts/req-check.sh
+--- a/scripts/req-check.sh
++++ b/scripts/req-check.sh
+@@ -74,7 +74,7 @@
+   exit $?
+ fi
+ 
+-# No active REQ (or "none") — allow
+-# This enables creating and filling REQ files when no active REQ exists
+-# Enforcement is handled by req:start which validates REQ content
+-exit 0
++# No active REQ — only the document paths allowed above may be written.
++echo "REQ ENFORCEMENT: BLOCKED — no active REQ in .claude/progress.txt." >&2
++echo "Create and fill a REQ under requirements/ or docs/plans/, then run req:start before making code changes." >&2
++exit 2

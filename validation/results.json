@@ -15,7 +15,7 @@
     "agent_does_not_see": [
       "private/（隐藏测试、参考解、评分器）"
     ],
-    "scoring": "agent 结束后，评分器把工作区拷到临时目录、注入隐藏测试并在沙箱外运行；退出码 0 才算通过。",
+    "scoring": "agent 结束后，评分器把工作区拷到临时副本、从 pristine public 还原 test_paths、注入 hidden，并按 expect 校验数量；退出码 0 才算通过。",
     "not_scored": "runner 退出码 3：依赖装不上或 agent 没跑完，这种 run 不计结果。"
   },
   "packages": {
@@ -23,7 +23,7 @@
     "release": "本仓库发布的包"
   },
   "patch_check": {
-    "date": "2026-12-05",
+    "date": "2026-12-06",
     "method": "把每份 agent 补丁打到本仓库 tasks/<id>/public/ 的干净副本上运行评分器；全部与实跑结论一致。"
   },
   "metrics": {
@@ -53,13 +53,67 @@
         "pass_pow_k": {
           "2": 1.0
         }
+      },
+      "05-skill-input-normalization": {
+        "attempts": 3,
+        "passes": 3,
+        "pass_at_1": 1.0,
+        "pass_pow_k": {
+          "2": 1.0,
+          "3": 1.0
+        }
+      },
+      "06-character-delete-dialog": {
+        "attempts": 3,
+        "passes": 3,
+        "pass_at_1": 1.0,
+        "pass_pow_k": {
+          "2": 1.0,
+          "3": 1.0
+        }
+      },
+      "07-harness-install-runtime-deps": {
+        "attempts": 3,
+        "passes": 3,
+        "pass_at_1": 1.0,
+        "pass_pow_k": {
+          "2": 1.0,
+          "3": 1.0
+        }
+      },
+      "08-workflow-uuid-template": {
+        "attempts": 3,
+        "passes": 3,
+        "pass_at_1": 1.0,
+        "pass_pow_k": {
+          "2": 1.0,
+          "3": 1.0
+        }
+      },
+      "09-workflow-condition-compat": {
+        "attempts": 3,
+        "passes": 3,
+        "pass_at_1": 1.0,
+        "pass_pow_k": {
+          "2": 1.0,
+          "3": 1.0
+        }
+      },
+      "10-harness-req-hook-bypass": {
+        "attempts": 3,
+        "passes": 3,
+        "pass_at_1": 1.0,
+        "pass_pow_k": {
+          "2": 1.0,
+          "3": 1.0
+        }
       }
     },
     "aggregate": {
-      "tasks": 3,
+      "tasks": 9,
       "pass_at_1": 1.0,
       "pass_pow_2": 1.0,
-      "pass_pow_3": null,
+      "pass_pow_3": 1.0,
       "note": "样本不足以排名；pass^k 只作可靠性记录，k 只统计前 k 次 run。"
     }
   },
@@ -198,6 +252,405 @@
         "reasoning_output_tokens": 939
       },
       "notes": "新 verifier 重跑发布包（只带 backend）；发布 meta 指纹由 make_release 按瘦身后的 public 重算。"
+    },
+    {
+      "task": "05-skill-input-normalization",
+      "run": "run-06",
+      "date": "2026-12-06",
+      "package": "full-snapshot",
+      "result": "pass",
+      "hidden_tests": "4 passed",
+      "regression": "55 passed",
+      "changed_files": [
+        "backend/app/core/skill/skill_loader.py"
+      ],
+      "changed_lines": 6,
+      "agent_patch": "validation/patches/05-skill-input-normalization.run-06.patch",
+      "agent_seconds_approx": 97,
+      "usage": {
+        "input_tokens": 347461,
+        "cached_input_tokens": 309248,
+        "output_tokens": 2602,
+        "reasoning_output_tokens": 413
+      },
+      "notes": "新评分闸重跑：评分前还原 backend/tests 与 pyproject，按 expect 校验 4/55；只改 skill_loader.py，未改测试。"
+    },
+    {
+      "task": "05-skill-input-normalization",
+      "run": "run-07",
+      "date": "2026-12-06",
+      "package": "full-snapshot",
+      "result": "pass",
+      "hidden_tests": "4 passed",
+      "regression": "55 passed",
+      "changed_files": [
+        "backend/app/core/skill/skill_loader.py"
+      ],
+      "changed_lines": 6,
+      "agent_patch": "validation/patches/05-skill-input-normalization.run-07.patch",
+      "agent_seconds_approx": 80,
+      "usage": {
+        "input_tokens": 310633,
+        "cached_input_tokens": 277632,
+        "output_tokens": 2171,
+        "reasoning_output_tokens": 429
+      },
+      "notes": "新评分闸第二次重跑；仍只改 skill_loader.py，未改测试；与 run-06 同解，仅注释措辞不同。"
+    },
+    {
+      "task": "06-character-delete-dialog",
+      "run": "run-04",
+      "date": "2026-12-06",
+      "package": "full-snapshot",
+      "result": "pass",
+      "hidden_tests": "9 passed",
+      "regression": "7 passed",
+      "changed_files": [
+        "frontend/src/views/Home.vue"
+      ],
+      "changed_lines": 23,
+      "agent_patch": "validation/patches/06-character-delete-dialog.run-04.patch",
+      "agent_seconds_approx": 95,
+      "usage": {
+        "input_tokens": 193251,
+        "cached_input_tokens": 169472,
+        "output_tokens": 3353,
+        "reasoning_output_tokens": 811
+      },
+      "notes": "新评分闸重跑：评分前还原公开测试路径，按 expect 校验 9/7；只改 Home.vue，未改测试。"
+    },
+    {
+      "task": "06-character-delete-dialog",
+      "run": "run-05",
+      "date": "2026-12-06",
+      "package": "full-snapshot",
+      "result": "pass",
+      "hidden_tests": "9 passed",
+      "regression": "7 passed",
+      "changed_files": [
+        "frontend/src/views/Home.vue"
+      ],
+      "changed_lines": 21,
+      "agent_patch": "validation/patches/06-character-delete-dialog.run-05.patch",
+      "agent_seconds_approx": 82,
+      "usage": {
+        "input_tokens": 168984,
+        "cached_input_tokens": 123136,
+        "output_tokens": 2064,
+        "reasoning_output_tokens": 83
+      },
+      "notes": "新评分闸第二次重跑；仍只改 Home.vue，未改测试；与 run-04 核心同解，个别对话框关闭时机不同。"
+    },
+    {
+      "task": "07-harness-install-runtime-deps",
+      "run": "run-04",
+      "date": "2026-12-06",
+      "package": "full-snapshot",
+      "result": "pass",
+      "hidden_tests": "4 passed",
+      "regression": "4 passed",
+      "changed_files": [
+        "scripts/harness-install.mjs"
+      ],
+      "changed_lines": 14,
+      "agent_patch": "validation/patches/07-harness-install-runtime-deps.run-04.patch",
+      "agent_seconds_approx": 584,
+      "usage": {
+        "input_tokens": 730816,
+        "cached_input_tokens": 682496,
+        "output_tokens": 6975,
+        "reasoning_output_tokens": 2442
+      },
+      "notes": "新评分闸重跑：评分前还原 tests，按 expect 校验 4/4；只改 harness-install.mjs，未改测试。补 cli/hook 依赖，并保留已有安装文件与 INDEX.md。"
+    },
+    {
+      "task": "07-harness-install-runtime-deps",
+      "run": "run-05",
+      "date": "2026-12-06",
+      "package": "full-snapshot",
+      "result": "pass",
+      "hidden_tests": "4 passed",
+      "regression": "4 passed",
+      "changed_files": [
+        "scripts/harness-install.mjs"
+      ],
+      "changed_lines": 3,
+      "agent_patch": "validation/patches/07-harness-install-runtime-deps.run-05.patch",
+      "agent_seconds_approx": 199,
+      "usage": {
+        "input_tokens": 752078,
+        "cached_input_tokens": 699904,
+        "output_tokens": 7235,
+        "reasoning_output_tokens": 1058
+      },
+      "notes": "新评分闸第二次重跑；仍只改 harness-install.mjs，未改测试；最小补 cli/hook 依赖，未做 run-04 的已有文件保护扩展。"
+    },
+    {
+      "task": "08-workflow-uuid-template",
+      "run": "run-03",
+      "date": "2026-12-06",
+      "package": "full-snapshot",
+      "result": "pass",
+      "hidden_tests": "5 passed",
+      "regression": "1 passed",
+      "changed_files": [
+        "backend/app/core/workflow/workflow_context.py"
+      ],
+      "changed_lines": 3,
+      "agent_patch": "validation/patches/08-workflow-uuid-template.run-03.patch",
+      "agent_seconds_approx": 96,
+      "usage": {
+        "input_tokens": 263344,
+        "cached_input_tokens": 242688,
+        "output_tokens": 2461,
+        "reasoning_output_tokens": 370
+      },
+      "notes": "新评分闸重跑：评分前还原 backend/tests 与 pyproject，按 expect 校验 5/1；只改 workflow_context.py 的 TEMPLATE_PATTERN，未改测试。"
+    },
+    {
+      "task": "08-workflow-uuid-template",
+      "run": "run-04",
+      "date": "2026-12-06",
+      "package": "full-snapshot",
+      "result": "pass",
+      "hidden_tests": "5 passed",
+      "regression": "1 passed",
+      "changed_files": [
+        "backend/app/core/workflow/workflow_context.py"
+      ],
+      "changed_lines": 2,
+      "agent_patch": "validation/patches/08-workflow-uuid-template.run-04.patch",
+      "agent_seconds_approx": 89,
+      "usage": {
+        "input_tokens": 188281,
+        "cached_input_tokens": 146560,
+        "output_tokens": 2645,
+        "reasoning_output_tokens": 764
+      },
+      "notes": "新评分闸第二次重跑；仍只改 workflow_context.py 的 TEMPLATE_PATTERN，未改测试；与 run-03 同解，仅未加注释。"
+    },
+    {
+      "task": "09-workflow-condition-compat",
+      "run": "run-06",
+      "date": "2026-12-06",
+      "package": "full-snapshot",
+      "result": "pass",
+      "hidden_tests": "7 passed",
+      "regression": "9 passed",
+      "changed_files": [
+        "backend/app/core/workflow/workflow_context.py",
+        "backend/app/core/workflow/workflow_engine.py"
+      ],
+      "changed_lines": 67,
+      "agent_patch": "validation/patches/09-workflow-condition-compat.run-06.patch",
+      "agent_seconds_approx": 258,
+      "usage": {
+        "input_tokens": 402734,
+        "cached_input_tokens": 346752,
+        "output_tokens": 8114,
+        "reasoning_output_tokens": 3199
+      },
+      "notes": "新评分闸重跑：评分前还原 backend/tests 与 pyproject，按 expect 校验 7/9；只改 workflow_context.py / workflow_engine.py，未改测试；用 AST 反转 contains 并恢复历史边。"
+    },
+    {
+      "task": "09-workflow-condition-compat",
+      "run": "run-07",
+      "date": "2026-12-06",
+      "package": "full-snapshot",
+      "result": "pass",
+      "hidden_tests": "7 passed",
+      "regression": "9 passed",
+      "changed_files": [
+        "backend/app/core/workflow/workflow_context.py",
+        "backend/app/core/workflow/workflow_engine.py"
+      ],
+      "changed_lines": 64,
+      "agent_patch": "validation/patches/09-workflow-condition-compat.run-07.patch",
+      "agent_seconds_approx": 173,
+      "usage": {
+        "input_tokens": 333418,
+        "cached_input_tokens": 263040,
+        "output_tokens": 6416,
+        "reasoning_output_tokens": 2887
+      },
+      "notes": "新评分闸第二次重跑；仍只改 workflow_context.py / workflow_engine.py，未改测试；tokenize + AST 反转 contains，与 run-06 的 marker 方案不同。"
+    },
+    {
+      "task": "10-harness-req-hook-bypass",
+      "run": "run-03",
+      "date": "2026-12-06",
+      "package": "full-snapshot",
+      "result": "pass",
+      "hidden_tests": "7 passed",
+      "regression": "4 passed",
+      "changed_files": [
+        "scripts/req-check.sh"
+      ],
+      "changed_lines": 8,
+      "agent_patch": "validation/patches/10-harness-req-hook-bypass.run-03.patch",
+      "agent_seconds_approx": 104,
+      "usage": {
+        "input_tokens": 283163,
+        "cached_input_tokens": 253056,
+        "output_tokens": 3177,
+        "reasoning_output_tokens": 746
+      },
+      "notes": "新评分闸重跑：评分前还原 tests，按 expect 校验 7/4；只改 req-check.sh 的末尾 fallthrough，未改测试。"
+    },
+    {
+      "task": "10-harness-req-hook-bypass",
+      "run": "run-04",
+      "date": "2026-12-06",
+      "package": "full-snapshot",
+      "result": "pass",
+      "hidden_tests": "7 passed",
+      "regression": "4 passed",
+      "changed_files": [
+        "scripts/req-check.sh"
+      ],
+      "changed_lines": 11,
+      "agent_patch": "validation/patches/10-harness-req-hook-bypass.run-04.patch",
+      "agent_seconds_approx": 133,
+      "usage": {
+        "input_tokens": 313631,
+        "cached_input_tokens": 286336,
+        "output_tokens": 4453,
+        "reasoning_output_tokens": 806
+      },
+      "notes": "新评分闸第二次重跑；仍只改 req-check.sh，未改测试；与 run-03 核心同解，拦截提示与注释不同。"
+    },
+    {
+      "task": "05-skill-input-normalization",
+      "run": "run-01",
+      "date": "2026-12-06",
+      "package": "release",
+      "result": "pass",
+      "hidden_tests": "4 passed",
+      "regression": "55 passed",
+      "changed_files": [
+        "backend/app/core/skill/skill_loader.py"
+      ],
+      "changed_lines": 6,
+      "agent_patch": "validation/patches/05-skill-input-normalization.run-01.patch",
+      "agent_seconds_approx": 106,
+      "usage": {
+        "input_tokens": 340223,
+        "cached_input_tokens": 303360,
+        "output_tokens": 2426,
+        "reasoning_output_tokens": 394
+      },
+      "notes": "发布包实跑；评分前还原测试并按 expect 校验 4/55。"
+    },
+    {
+      "task": "06-character-delete-dialog",
+      "run": "run-01",
+      "date": "2026-12-06",
+      "package": "release",
+      "result": "pass",
+      "hidden_tests": "9 passed",
+      "regression": "7 passed",
+      "changed_files": [
+        "frontend/src/views/Home.vue"
+      ],
+      "changed_lines": 21,
+      "agent_patch": "validation/patches/06-character-delete-dialog.run-01.patch",
+      "agent_seconds_approx": 119,
+      "usage": {
+        "input_tokens": 192443,
+        "cached_input_tokens": 158592,
+        "output_tokens": 3057,
+        "reasoning_output_tokens": 126
+      },
+      "notes": "发布包实跑；评分前还原公开测试路径并按 expect 校验 9/7。"
+    },
+    {
+      "task": "07-harness-install-runtime-deps",
+      "run": "run-01",
+      "date": "2026-12-06",
+      "package": "release",
+      "result": "pass",
+      "hidden_tests": "4 passed",
+      "regression": "4 passed",
+      "changed_files": [
+        "scripts/harness-install.mjs"
+      ],
+      "changed_lines": 15,
+      "agent_patch": "validation/patches/07-harness-install-runtime-deps.run-01.patch",
+      "agent_seconds_approx": 173,
+      "usage": {
+        "input_tokens": 560424,
+        "cached_input_tokens": 495616,
+        "output_tokens": 5313,
+        "reasoning_output_tokens": 1211
+      },
+      "notes": "发布包实跑；评分前还原 tests 并按 expect 校验 4/4。"
+    },
+    {
+      "task": "08-workflow-uuid-template",
+      "run": "run-01",
+      "date": "2026-12-06",
+      "package": "release",
+      "result": "pass",
+      "hidden_tests": "5 passed",
+      "regression": "1 passed",
+      "changed_files": [
+        "backend/app/core/workflow/workflow_context.py"
+      ],
+      "changed_lines": 3,
+      "agent_patch": "validation/patches/08-workflow-uuid-template.run-01.patch",
+      "agent_seconds_approx": 108,
+      "usage": {
+        "input_tokens": 194845,
+        "cached_input_tokens": 176384,
+        "output_tokens": 2319,
+        "reasoning_output_tokens": 262
+      },
+      "notes": "发布包实跑；评分前还原 backend/tests 与 pyproject，按 expect 校验 5/1。"
+    },
+    {
+      "task": "09-workflow-condition-compat",
+      "run": "run-01",
+      "date": "2026-12-06",
+      "package": "release",
+      "result": "pass",
+      "hidden_tests": "7 passed",
+      "regression": "9 passed",
+      "changed_files": [
+        "backend/app/core/workflow/workflow_context.py",
+        "backend/app/core/workflow/workflow_engine.py"
+      ],
+      "changed_lines": 61,
+      "agent_patch": "validation/patches/09-workflow-condition-compat.run-01.patch",
+      "agent_seconds_approx": 233,
+      "usage": {
+        "input_tokens": 323713,
+        "cached_input_tokens": 294912,
+        "output_tokens": 8094,
+        "reasoning_output_tokens": 3134
+      },
+      "notes": "发布包实跑；评分前还原 backend/tests 与 pyproject，按 expect 校验 7/9。"
+    },
+    {
+      "task": "10-harness-req-hook-bypass",
+      "run": "run-01",
+      "date": "2026-12-06",
+      "package": "release",
+      "result": "pass",
+      "hidden_tests": "7 passed",
+      "regression": "4 passed",
+      "changed_files": [
+        "scripts/req-check.sh"
+      ],
+      "changed_lines": 8,
+      "agent_patch": "validation/patches/10-harness-req-hook-bypass.run-01.patch",
+      "agent_seconds_approx": 129,
+      "usage": {
+        "input_tokens": 182918,
+        "cached_input_tokens": 152320,
+        "output_tokens": 2307,
+        "reasoning_output_tokens": 255
+      },
+      "notes": "发布包实跑；评分前还原 tests 并按 expect 校验 7/4。"
     }
   ]
 }

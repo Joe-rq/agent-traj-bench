@@ -1,0 +1,74 @@
+diff --git a/scripts/harness-install.mjs b/scripts/harness-install.mjs
+--- a/scripts/harness-install.mjs
++++ b/scripts/harness-install.mjs
+@@ -92,6 +92,8 @@
+     files: [
+       'scripts/req-cli.mjs',
+       'scripts/req-validation.mjs',
++      'scripts/error-classifier.mjs',
++      'scripts/worktree-utils.mjs',
+       'scripts/docs-verify.mjs',
+       'scripts/check-governance.mjs',
+       'scripts/docs-sync-rules.json',
+@@ -422,7 +424,9 @@
+ }
+ 
+ // 清理框架自身的 REQ 数据
+-export function sanitizeFrameworkData(targetDir) {
++export function sanitizeFrameworkData(targetDir, installedFiles = null) {
++  // 安装时只清理本次复制的文件，保留目标项目原有的治理数据。
++  const canSanitize = (file) => installedFiles === null || installedFiles.includes(file);
+   const results = {
+     removed: [],
+     reset: [],
+@@ -434,6 +438,7 @@
+   if (fs.existsSync(completedDir)) {
+     const files = fs.readdirSync(completedDir);
+     for (const file of files) {
++      if (!canSanitize(`requirements/completed/${file}`)) continue;
+       // 保留 .gitkeep 和 README.md
+       if (file === '.gitkeep' || file === 'README.md') {
+         continue;
+@@ -456,6 +461,7 @@
+   if (fs.existsSync(inProgressDir)) {
+     const files = fs.readdirSync(inProgressDir);
+     for (const file of files) {
++      if (!canSanitize(`requirements/in-progress/${file}`)) continue;
+       // 保留 .gitkeep 和示例 REQ (900+ 编号)
+       if (file === '.gitkeep') {
+         continue;
+@@ -477,6 +483,7 @@
+   if (fs.existsSync(reportsDir)) {
+     const files = fs.readdirSync(reportsDir);
+     for (const file of files) {
++      if (!canSanitize(`requirements/reports/${file}`)) continue;
+       // 保留 .gitkeep 和 README.md
+       if (file === '.gitkeep' || file === 'README.md') {
+         continue;
+@@ -491,7 +498,7 @@
+ 
+   // 4. 重置 INDEX.md - 清空"最近完成"列表
+   const indexPath = path.join(targetDir, 'requirements', 'INDEX.md');
+-  if (fs.existsSync(indexPath)) {
++  if (canSanitize('requirements/INDEX.md') && fs.existsSync(indexPath)) {
+     let content = fs.readFileSync(indexPath, 'utf-8');
+ 
+     // 重置当前活跃 REQ 为无
+@@ -533,7 +540,7 @@
+       const targetPath = path.join(targetDir, file);
+ 
+       // 检查是否需要跳过
+-      if (skipExisting && existingFiles.includes(file)) {
++      if (skipExisting && (existingFiles.includes(file) || fs.existsSync(targetPath))) {
+         skipped.push(file);
+         continue;
+       }
+@@ -1151,7 +1158,7 @@
+ 
+   // 清理框架自身数据
+   log('\n🧹 清理框架数据...', 'blue');
+-  const sanitizeResults = sanitizeFrameworkData(targetDir);
++  const sanitizeResults = sanitizeFrameworkData(targetDir, results.copied);
+   if (sanitizeResults.removed.length > 0) {
+     log(`   ✅ 已移除: ${sanitizeResults.removed.length} 个框架文件`, 'green');
+   }

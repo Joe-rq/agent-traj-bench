@@ -1,0 +1,118 @@
+diff --git a/backend/app/core/workflow/workflow_context.py b/backend/app/core/workflow/workflow_context.py
+--- a/backend/app/core/workflow/workflow_context.py
++++ b/backend/app/core/workflow/workflow_context.py
+@@ -3,8 +3,11 @@
+ """
+ from __future__ import annotations
+ 
++import ast
++import io
+ from typing import Any, Dict
+ import re
++import tokenize
+ 
+ 
+ # Support node IDs with hyphens (UUIDs like beddf374-3de6-4aba-bd0e-03a49b5baac7)
+@@ -52,31 +55,75 @@
+         return TEMPLATE_PATTERN.sub(replace_var, expression)
+ 
+ 
++def _normalize_contains(expression: str) -> str:
++    """Translate infix contains to reversed membership without touching literals."""
++    lines = expression.splitlines(keepends=True)
++    positions = set()
++    for token in tokenize.generate_tokens(io.StringIO(expression).readline):
++        if token.type == tokenize.NAME and token.string.lower() == "contains":
++            row, col = token.start
++            # AST columns count UTF-8 bytes; tokenizer columns count characters.
++            positions.add((row, len(lines[row - 1][:col].encode("utf-8"))))
++            # Preserve source positions so we can distinguish contains from in.
++            line = lines[row - 1]
++            lines[row - 1] = line[:col] + "in      " + line[token.end[1]:]
++
++    if not positions:
++        return expression
++
++    class ContainsTransformer(ast.NodeTransformer):
++        def visit_Compare(self, node: ast.Compare) -> ast.expr:
++            self.generic_visit(node)
++            operands = [node.left, *node.comparators]
++            comparisons = []
++            changed = False
++            for left, op, right in zip(operands, node.ops, operands[1:]):
++                if isinstance(op, ast.In) and any(
++                    (left.end_lineno, left.end_col_offset) <= position
++                    < (right.lineno, right.col_offset)
++                    for position in positions
++                ):
++                    left, right = right, left
++                    changed = True
++                comparisons.append(ast.Compare(left=left, ops=[op], comparators=[right]))
++            if not changed:
++                return node
++            # Keep chained comparisons in order, reversing only contains pairs.
++            replacement = comparisons[0] if len(comparisons) == 1 else ast.BoolOp(
++                op=ast.And(), values=comparisons
++            )
++            return ast.copy_location(replacement, node)
++
++    tree = ast.parse("".join(lines), mode="eval")
++    return ast.unparse(ContainsTransformer().visit(tree))
++
++
+ def normalize_expression(expression: str) -> str:
+     """Normalize JS-style operators to Python, preserving string literals."""
+     expr = expression.strip()
+-    expr = expr.replace("===", "==").replace("!==", "!=")
+-    expr = expr.replace("&&", " and ").replace("||", " or ")
+ 
+     # Only replace true/false/contains OUTSIDE of string literals
+     # Split by quoted strings, only transform non-string parts
+     parts = re.split(r'("(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')', expr)
+     for i, part in enumerate(parts):
+         if i % 2 == 0:  # Not inside a string literal
++            part = part.replace("===", "==").replace("!==", "!=")
++            part = part.replace("&&", " and ").replace("||", " or ")
+             part = re.sub(r"\btrue\b", "True", part, flags=re.IGNORECASE)
+             part = re.sub(r"\bfalse\b", "False", part, flags=re.IGNORECASE)
+             parts[i] = part
+-    return "".join(parts)
++    return _normalize_contains("".join(parts))
+ 
+ 
+ _SAFE_NAMES: Dict[str, Any] = {"None": None, "True": True, "False": False}
+ 
+ 
+ def safe_eval(expression: str) -> bool:
+-    expr = normalize_expression(expression)
++    expr = expression
+     try:
+         from simpleeval import simple_eval, InvalidExpression
+ 
++        expr = normalize_expression(expression)
+         return bool(simple_eval(expr, names=_SAFE_NAMES, functions={}))
+ 
+     except ImportError:
+@@ -87,7 +134,7 @@
+         lowered = expr.lower()
+         return lowered in ("true", "yes", "1")
+ 
+-    except (TypeError, ValueError, NameError, InvalidExpression):
++    except (TypeError, ValueError, NameError, SyntaxError, tokenize.TokenError, InvalidExpression):
+         import logging
+         logging.warning(f"Expression evaluation error in {expr}")
+         return False
+diff --git a/backend/app/core/workflow/workflow_engine.py b/backend/app/core/workflow/workflow_engine.py
+--- a/backend/app/core/workflow/workflow_engine.py
++++ b/backend/app/core/workflow/workflow_engine.py
+@@ -60,7 +60,9 @@
+         outgoing = self.adjacency.get(node_id, [])
+         next_nodes = []
+         for edge in outgoing:
+-            if branch and edge.get("sourceHandle") != branch:
++            # Older workflows have unlabelled edges that follow either result.
++            source_handle = edge.get("sourceHandle")
++            if branch and source_handle and source_handle != branch:
+                 continue
+             target = edge.get("target")
+             if target:

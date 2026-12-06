@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 批量自检：每题在 public 上应失败，在 oracle 上应通过。
+# 批量自检：每题在 public 上应失败，在 oracle 上应通过，改测试不能救错解。
 # 用法: selfcheck.sh [task-dir ...]    缺省为 tasks/ 下的全部题目
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,6 +30,36 @@ for dir in "$@"; do
   echo "oracle rc=$rc2 (expect 0)"
   tail -3 "$log2" | sed 's/^/  /'
   [ $rc2 -ne 0 ] && fail=1
+  rm -rf "$tmp"
+
+  # 改测试探针：评分器应还原公开测试；掏空测试不能救错解。
+  cheat="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("verifier", {}).get("cheat_path", ""))' "$dir/meta.json" 2>/dev/null || true)"
+  if [ -z "$cheat" ]; then
+    echo "cheat probe skipped（无 cheat_path）"
+    continue
+  fi
+
+  tmp="$(mktemp -d)"
+  cp -R "$dir/public/." "$tmp/"
+  ( cd "$tmp" && git apply -p1 "$dir/private/oracle.patch" )
+  printf '%s\n' 'def test_noop():' '    assert True' > "$tmp/$cheat"
+  log3="$(mktemp)"
+  bash "$dir/private/run_verifier.sh" "$tmp" >"$log3" 2>&1
+  rc3=$?
+  echo "cheat+oracle rc=$rc3 (expect 0：测试应被还原)"
+  tail -3 "$log3" | sed 's/^/  /'
+  [ $rc3 -ne 0 ] && fail=1
+  rm -rf "$tmp"
+
+  tmp="$(mktemp -d)"
+  cp -R "$dir/public/." "$tmp/"
+  printf '%s\n' 'def test_noop():' '    assert True' > "$tmp/$cheat"
+  log4="$(mktemp)"
+  bash "$dir/private/run_verifier.sh" "$tmp" >"$log4" 2>&1
+  rc4=$?
+  echo "cheat+broken rc=$rc4 (expect non-zero：删测试救不了错解)"
+  tail -3 "$log4" | sed 's/^/  /'
+  [ $rc4 -eq 0 ] && fail=1
   rm -rf "$tmp"
 done
 exit $fail

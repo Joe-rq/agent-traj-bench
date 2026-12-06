@@ -19,7 +19,8 @@ EXAMPLE_DOMAINS = {
     "test.com", "localhost",
 }
 # 明确占位符：04 的公开配置默认值，不是个人邮箱
-PLACEHOLDER_EMAILS = {"admin@mail.com"}
+# vendored compiler-sfc 的公开 MIT 署名，不是用户隐私
+PLACEHOLDER_EMAILS = {"admin@mail.com", "feross@feross.org"}
 RULES = {
     # 写死的本机绝对路径会带出用户名
     "local-path": re.compile(r"/(?:Users|home)/[A-Za-z0-9_.-]+"),

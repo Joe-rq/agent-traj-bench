@@ -1,16 +1,16 @@
 # agent-traj-bench
 
-从真实 AI 编程轨迹里切出来的可验证修复任务。每道题来自一次真实的「AI 写错 → 评审指出 → 修复」：工作区是修复前的代码，隐藏测试取自修复提交，另附参考解。种子集，目前 3 道题。
+从真实 AI 编程轨迹里切出来的可验证修复任务。每道题来自一次真实的「AI 写错 → 评审指出 → 修复」：工作区是修复前的代码，隐藏测试取自修复提交，另附参考解。种子集，目前 9 道题。
 
 公开包定位为**可复现种子 / 方法演示**：`evaluation.rankable=false`，hidden 与 oracle 都在包里，不能用于模型排名。
 
-Verifiable repair tasks mined from real AI coding sessions. Each task ships a pre-fix workspace, the hidden tests from the real fix commit, a reference patch, and a verifier. Seed set: 3 tasks. Public seed only: hidden tests and oracle are included, so `evaluation.rankable=false`.
+Verifiable repair tasks mined from real AI coding sessions. Each task ships a pre-fix workspace, the hidden tests from the real fix commit, a reference patch, and a verifier. Seed set: 9 tasks. Public seed only: hidden tests and oracle are included, so `evaluation.rankable=false`.
 
 ## 不是什么
 
-- 不是模型排行榜。只有 3 道题、每题 2 次干净 agent 实跑，单次结果有随机性。
+- 不是模型排行榜。只有 9 道题、实跑次数有限，单次结果有随机性。
 - 不是「猜谜」。隐藏测试和参考解都放在仓库里，题面写明了要修什么；「隐藏」靠评分时才把测试注入工作区来保证，不靠保密。
-- 不是匿名数据。题面和代码来自作者自己的项目（alpha-lab、ReJev），许可见下。
+- 不是匿名数据。题面和代码来自作者自己的项目（alpha-lab、ReJev、agent-flow-lite、AI-Role-Playing-Chat-Platform、harness-lab），许可见下。
 
 ## 目录
 
@@ -22,10 +22,11 @@ tasks/<id>/
   private/
     hidden/          隐藏测试，评分时注入工作区副本
     oracle.patch     参考解，只含产品代码
-    run_verifier.sh  评分器：注入隐藏测试并运行，退出码即判分
+    run_verifier.sh  评分器：还原测试、注入隐藏测试、校验期望数量
   meta.json          来源提交、基准结果、已知跳过项
 scripts/
   selfcheck.sh       逐题自检：verify_meta / 泄漏 / public 红 / oracle 绿 / 改测试探针
+  task_fingerprint.py 计算任务内容指纹，拒收过期实跑
   verify_meta.py     校验 assertion_map、expect、test_paths 与 evaluation
   check_leaks.py     检查 public/ 是否混入答案侧材料
   run_task.sh        用 Codex 沙箱跑一道题并评分
@@ -41,7 +42,7 @@ dataset/
 
 ## 快速开始
 
-需要 Python 3.11/3.12、[uv](https://docs.astral.sh/uv/)；`run_task.sh` 还需要 `codex` CLI 和网络（装依赖）。
+需要 Python 3.11/3.12、[uv](https://docs.astral.sh/uv/)；06/07/10 另需 Node。`run_task.sh` 还需要 `codex` CLI 和网络（装依赖）。
 
 自检（父提交红、参考解绿）：
 
@@ -77,12 +78,18 @@ bash scripts/run_task.sh tasks/02-rejev-analysis-guardrails run-01
 | `01-afm-registration-gate` | afm 候选登记：关键字参数被误判为字段 | cli/静态分析 | 低—中 | 9 | 233 | 3 failed, 6 passed |
 | `02-rejev-analysis-guardrails` | ReJev 分析护栏：大小写绕过、行序敏感、裸异常 | 数值确定性/文件系统安全 | 中—高 | 24 | — | 2 failures, 1 error |
 | `04-workflow-skill-dir` | 工作流 Skill 节点加载不到已保存技能 | 工作流/智能体平台 | 中 | 6 | 16 | 2 failed, 4 passed |
+| `05-skill-input-normalization` | 技能保存时输入定义兼容性导致 500 | 后端校验/兼容性 | 低 | 4 | 55 | 2 failed, 2 passed |
+| `06-character-delete-dialog` | 删除有对话记录的角色时清空历史流程断裂 | 前端状态/契约 | 中低 | 9 | 7 | 8 failed, 1 passed |
+| `07-harness-install-runtime-deps` | 迁移安装后 CLI 与 hook 缺少运行时依赖 | Node CLI/安装器 | 低—中 | 4 | 4 | 2 failed, 2 passed |
+| `08-workflow-uuid-template` | 工作流模板不识别带连字符的节点 ID | 后端模板/工作流 | 低 | 5 | 1 | 4 failed, 1 passed |
+| `09-workflow-condition-compat` | contains 表达式与历史条件边兼容性 | 后端表达式/工作流 | 中低 | 7 | 9 | 5 failed, 2 passed |
+| `10-harness-req-hook-bypass` | 无活跃 REQ 时代码修改被 hook 放行 | 治理 hook/权限边界 | 低 | 7 | 4 | 4 failed, 3 passed |
 
 每题的环境依赖见 `private/run_verifier.sh` 原文；`run_task.sh` 会给 agent 预装同样的依赖。
 
 ## 验证
 
-`validation/results.json` 记录了每次干净 agent 实跑：用哪个包（未发布的完整快照 / 本仓库的发布包）、结果、改了哪些文件、token 用量，以及人工评语（例如 01 第一次评分为何判为验证器误杀并放宽了哪条断言）。
+`validation/results.json` 记录了 24 次干净 agent 实跑：用哪个包（未发布的完整快照 / 本仓库的发布包）、结果、改了哪些文件、token 用量，以及人工评语（例如 01 第一次评分为何判为验证器误杀并放宽了哪条断言）。
 
 评分器会先从 pristine `public/` 还原 `meta.json.verifier.test_paths` 里的测试文件/配置，再注入 hidden 测试，并按 `meta.json.verifier.expect` 校验实际通过数；数量不符即失败。`results.json` 另有 `metrics`（每题的 attempts / passes / pass@1 / pass^k）与 `held`（0 pass 的新题不直接发布）。
 
@@ -105,16 +112,23 @@ HuggingFace 上的同一份数据：[`joe-q/agent-traj-bench`](https://huggingfa
 - 01：来源项目 `alpha-lab`，切点 `9e74f71`（2026-09-24，修复前最后一次改动 `src/afm/registration.py` 的提交；该文件与修复父提交 `054c455` 字节相同），修复提交 `8bc6356`（2026-11-27）。
 - 02：来源项目 `ReJev`，切点 `211f035`（2026-11-05，即修复提交的父提交），修复提交 `6489aab`（2026-11-05）。
 - 04：来源项目 `agent-flow-lite`，切点 `73050e8`（2026-02-12），修复提交 `2e241c8`（2026-02-12）。
+- 05：来源项目 `agent-flow-lite`，切点 `83bccc7`（2026-02-12），修复提交 `20f5b46`（2026-02-12）。
+- 06：来源项目 `AI-Role-Playing-Chat-Platform`，切点 `47f56bfd`（2026-01-28），修复提交 `43bf8b11`（2026-01-28）。
+- 07：来源项目 `harness-lab`，切点 `1723a6c`（2026-05-12），修复提交 `4ba79d4`（2026-05-12）。
+- 08：来源项目 `agent-flow-lite`，切点 `66fed47`（2026-02-12），修复提交 `7b94e27`（2026-02-12）。
+- 09：来源项目 `agent-flow-lite`，切点 `4f91ed8`（2026-02-12），修复提交 `02bddc7`（2026-02-12）。
+- 10：来源项目 `harness-lab`，切点 `375e3ed`（2026-03-29），修复提交 `49573d1`（2026-03-29）。
 
-代码（`scripts/`、`tasks/*/public`、`tasks/*/private`）采用 MIT；题面、`meta.json`、`validation/`、`dataset/` 采用 CC BY 4.0。详见 `LICENSE` 与 `LICENSE-DATA`。三个来源项目都是作者本人的项目，发布文件截至切点没有其他人的提交。
+代码（`scripts/`、`tasks/*/public`、`tasks/*/private`）采用 MIT；题面、`meta.json`、`validation/`、`dataset/` 采用 CC BY 4.0。详见 `LICENSE` 与 `LICENSE-DATA`。所有来源项目均为作者本人的项目；06 已由作者确认可按 MIT 发布。
 
 ## 局限与已知问题
 
-- **题少、实跑次数少**：3 道题，每题 2 次，不足以给模型排名，只够展示格式与验证方式。
+- **题少、实跑次数少**：9 道题；01/02/04 各 2 次，05–10 各 3 次（2 次完整快照 + 1 次发布包），不足以给模型排名，只够展示格式与验证方式。
 - **题面是中文**，代码注释和标识符是英文。
 - **01 的工作区比修复前旧两个月**：为了避开与本题无关的仓库演进，切在修复前最后一次改动目标文件的提交；`tests/` 里有一部分用例在动手前就是红的（依赖网络、`.git` 或未随包发布的目录），题面附带的 `ENVIRONMENT.md` 已明确告知 agent 不要把既有失败算成回归，评分器也只跑隐藏测试和 233 条登记相关回归。
 - **02 有一条用例依赖大小写不敏感文件系统**：`test_output_guard_case_insensitive_fs` 在 macOS APFS 默认卷上真实执行，在多数 Linux CI 上会 skip；`meta.json` 已注明。
 - **04 的 verifier 需要预热 uv 离线缓存**：pytest 9.0.2 / pytest-asyncio / pyyaml / filelock / pydantic / simpleeval；装不起来时 verifier 退出码 3，不混进题目失败。
+- **06/07/10 需要 Node**：06 使用 vendored Vue/compiler-sfc；07 需要 Node 20.19+（20.x）或 22.7+；10 需要 Node 18+、Bash 与 Git。
 - **单次实跑有随机性**：agent 的改动路径不固定，同一道题不同次可能通过也可能漏项（未发布的 03 两次实跑就一次 7 失败、一次 8 失败）。
 - **答案公开**：参考解和隐藏测试都在仓库里。如果拿它评测，模型不应能看到本仓库。**因此本包是种子/方法演示，不是 leaderboard；`evaluation.rankable=false`。**
 

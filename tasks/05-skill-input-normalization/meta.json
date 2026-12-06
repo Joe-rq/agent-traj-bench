@@ -1,0 +1,98 @@
+{
+  "id": "05-skill-input-normalization",
+  "title": "技能保存时输入定义兼容性导致的 500",
+  "status": "released",
+  "source": {
+    "project": "agent-flow-lite",
+    "cut_commit": "83bccc7701d7",
+    "fix_commit": "20f5b46c00de",
+    "fix_commit_date": "2026-02-12",
+    "cut_commit_date": "2026-02-12"
+  },
+  "task": {
+    "instruction": "TASK.md",
+    "workspace": "public/",
+    "deliverable": "放宽 SKILL.md inputs 解析：label 缺失回退 name，未知 type 归一 text；合法输入不变；未声明占位符仍拒绝；不改测试"
+  },
+  "verifier": {
+    "command": "bash private/run_verifier.sh [workspace]",
+    "hidden_test": "private/hidden/test_hidden_skill_inputs.py + conftest.py（4 个用例：缺 label 2 条行为、未知 type 1 条、未声明占位符仍拒绝 1 条）",
+    "pass_criteria": "verifier exit 0；hidden 4 + regression 55 全通过（分两次 pytest，汇总行可被 collect_validation 解析）",
+    "known_skips": [
+      "既有测试依赖 openai / chromadb / llama-index 等重依赖；verifier 用离线 conftest 桩替代与本行为无关的 executor/LLM 导入链，只跑技能加载器测试"
+    ],
+    "regression": "tests/test_skill_loader.py（55 条，父子均通过）",
+    "expect": {
+      "hidden": {
+        "runner": "pytest",
+        "passed": 4
+      },
+      "regression": {
+        "runner": "pytest",
+        "passed": 55
+      }
+    },
+    "test_paths": [
+      "backend/tests",
+      "backend/pyproject.toml"
+    ],
+    "cheat_path": "backend/tests/test_skill_loader.py"
+  },
+  "oracle": {
+    "patch": "private/oracle.patch",
+    "apply": "git apply -p1 private/oracle.patch"
+  },
+  "baseline": {
+    "prefix_result": "hidden 2 failed, 2 passed；regression 55 passed（cut 83bccc7）",
+    "fix_result": "hidden 4 passed；regression 55 passed（cut + private/oracle.patch）",
+    "measured_at": "2026-12-03"
+  },
+  "difficulty_hypothesis": "低。修复只改 inputs 解析的一处循环；难点在从 500 现象定位到 Pydantic 字段约束，并区分「放宽兼容」与「吞掉校验」。",
+  "leakage": "public 快照来自 cut 83bccc7，不含 20f5b46 的修复；用 git -c core.autocrlf=false archive 解出，保持 LF 与 blob 字节一致；无 .git、无依赖缓存；TASK.md 只写现象与行为判据，不写文件路径或改法。",
+  "risks": [
+    "verifier 用 conftest 桩替代 executor/LLM 导入链；若解法改动 skill 包的导入结构，桩可能失效",
+    "离线 uv 依赖需预热缓存（pytest 9.0.2 / pytest-asyncio 1.3.0 / pyyaml 6.0.3 / filelock 3.20.3 / pydantic 2.12.5）；装不起来时 verifier exit 3",
+    "快照省略 .sisyphus/evidence/latest 符号链接（Windows 无法创建；指向缺失目标，与本题无关）",
+    "题面要求未声明占位符仍被拒绝；只做「不抛 500」而吞掉校验的解法会被隐藏测试判红"
+  ],
+  "fingerprint": {
+    "algorithm": "sha256",
+    "value": "cfc5d874f9f61e3dc0a9749d0870a73a87fcda6ed472217aa5f28de5a376771f",
+    "covers": [
+      "TASK.md",
+      "public/",
+      "private/hidden/",
+      "private/oracle.patch",
+      "private/run_verifier.sh",
+      "meta.json#verifier.(expect|test_paths|cheat_path)"
+    ]
+  },
+  "assertion_map": [
+    {
+      "test": "test_hidden_skill_inputs.py::test_missing_label_defaults_to_name",
+      "task_md_line": 29,
+      "requirement": "inputs 缺少 label 时保存成功，并以 name 作为 label"
+    },
+    {
+      "test": "test_hidden_skill_inputs.py::test_unknown_input_type_falls_back_to_text",
+      "task_md_line": 30,
+      "requirement": "未知 type 保存成功并归一为 text"
+    },
+    {
+      "test": "test_hidden_skill_inputs.py::test_valid_labels_and_types_are_preserved",
+      "task_md_line": 31,
+      "requirement": "合法 label 与 type 保持不变"
+    },
+    {
+      "test": "test_hidden_skill_inputs.py::test_undeclared_placeholder_is_still_rejected",
+      "task_md_line": 32,
+      "requirement": "未声明占位符仍拒绝保存"
+    }
+  ],
+  "evaluation": {
+    "rankable": false,
+    "reason": "公开包包含 hidden 与 oracle；仅作可复现种子 / 方法演示"
+  },
+  "category": "backend-validation/compatibility",
+  "difficulty": "low"
+}

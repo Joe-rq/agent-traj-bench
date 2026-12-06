@@ -11,10 +11,13 @@ import sys
 
 CLASS_RE = re.compile(r"^(\s*)class\s+(\w+)")
 DEF_RE = re.compile(r"^(\s*)(?:async\s+)?def\s+(test_\w+)\s*\(")
+NODE_CHECK_RE = re.compile(
+    r"\bcheck\(\s*(?:['\"]hidden['\"]|hidden)\s*,\s*(['\"])(.*?)\1\s*,"
+)
 
 
 def hidden_test_ids(task: pathlib.Path):
-  """Returns workspace-style test ids: <path>::<func> or <path>::<Class>::<func>."""
+  """Returns workspace-style test ids for Python and Node hidden tests."""
   hidden = task / "private" / "hidden"
   if not hidden.is_dir():
     return []
@@ -37,6 +40,12 @@ def hidden_test_ids(task: pathlib.Path):
       else:
         current_class = None
         ids.append(f"{rel}::{name}")
+  for path in sorted(hidden.rglob("*.mjs")):
+    rel = path.relative_to(hidden).as_posix()
+    for raw in path.read_text(encoding="utf-8").splitlines():
+      match = NODE_CHECK_RE.search(raw)
+      if match:
+        ids.append(f"{rel}::{match.group(2)}")
   return ids
 
 
@@ -110,7 +119,7 @@ def verify(task: pathlib.Path) -> list[str]:
 
   ids = hidden_test_ids(task)
   if not ids:
-    errors.append(f"{task}: private/hidden 下没有 test_ 函数")
+    errors.append(f"{task}: private/hidden 下没有可识别的 hidden 测试")
 
   amap = meta.get("assertion_map")
   if not isinstance(amap, list):
@@ -194,7 +203,7 @@ def main(argv: list[str]) -> int:
     print(f"✗ {task.name}: {len(errors)} 处 meta 问题", file=sys.stderr)
     return 1
   ids = hidden_test_ids(task)
-  print(f"✓ {task.name}: {len(ids)} 个 hidden 测试函数，assertion_map 覆盖完整")
+  print(f"✓ {task.name}: {len(ids)} 个 hidden 测试，assertion_map 覆盖完整")
   return 0
 
 

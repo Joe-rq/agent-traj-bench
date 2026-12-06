@@ -1,0 +1,23 @@
+diff --git a/backend/app/core/skill/skill_loader.py b/backend/app/core/skill/skill_loader.py
+--- a/backend/app/core/skill/skill_loader.py
++++ b/backend/app/core/skill/skill_loader.py
+@@ -257,7 +257,7 @@
+ 
+     def _parse_inputs(self, raw_inputs: Optional[List[Dict[str, Any]]]) -> Optional[List[SkillInput]]:
+         """
+-        Parse raw inputs from frontmatter into SkillInput objects.
++        Parse raw inputs, normalizing optional labels and legacy input types.
+ 
+         Args:
+             raw_inputs: List of raw input dictionaries from frontmatter
+@@ -271,8 +271,8 @@
+         inputs = [
+             SkillInput(
+                 name=inp.get("name", ""),
+-                label=inp.get("label", ""),
+-                type=inp.get("type", "text"),
++                label=inp.get("label") or inp.get("name", ""),
++                type=inp.get("type") if inp.get("type") in ("text", "textarea") else "text",
+                 required=inp.get("required", False),
+                 default=inp.get("default"),
+                 description=inp.get("description"),

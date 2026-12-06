@@ -1,0 +1,13 @@
+diff --git a/backend/app/core/workflow/workflow_context.py b/backend/app/core/workflow/workflow_context.py
+--- a/backend/app/core/workflow/workflow_context.py
++++ b/backend/app/core/workflow/workflow_context.py
+@@ -7,7 +7,8 @@
+ import re
+ 
+ 
+-TEMPLATE_PATTERN = re.compile(r"\{\{(\w+(?:\.\w+)*)\}\}")
++# Node IDs may contain hyphens (e.g. UUIDs); dots separate variable path parts.
++TEMPLATE_PATTERN = re.compile(r"\{\{([\w-]+(?:\.[\w-]+)*)\}\}")
+ 
+ 
+ class ExecutionContext:

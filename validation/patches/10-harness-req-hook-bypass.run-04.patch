@@ -1,0 +1,18 @@
+diff --git a/scripts/req-check.sh b/scripts/req-check.sh
+--- a/scripts/req-check.sh
++++ b/scripts/req-check.sh
+@@ -74,7 +74,10 @@
+   exit $?
+ fi
+ 
+-# No active REQ (or "none") — allow
+-# This enables creating and filling REQ files when no active REQ exists
+-# Enforcement is handled by req:start which validates REQ content
+-exit 0
++# No active REQ: only the documentation whitelist above may be written.
++# Unknown target paths also reach this branch and must be blocked.
++echo "REQ ENFORCEMENT: BLOCKED"
++echo "No active REQ in .claude/progress.txt."
++echo "Create and fill a REQ under requirements/ (or a design under docs/plans/),"
++echo "then run req:start before making code changes."
++exit 2

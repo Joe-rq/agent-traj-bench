@@ -1,0 +1,126 @@
+{
+  "id": "06-character-delete-dialog",
+  "title": "删除有对话记录的角色时清空历史流程断裂",
+  "status": "released",
+  "source": {
+    "project": "AI-Role-Playing-Chat-Platform",
+    "cut_commit": "47f56bfd",
+    "fix_commit": "43bf8b11",
+    "fix_commit_dev_equivalent": "5995f085",
+    "fix_commit_date": "2026-01-28"
+  },
+  "task": {
+    "instruction": "TASK.md",
+    "workspace": "public/",
+    "deliverable": "修复删除角色流程：清空历史后按同一 id 继续删除；成功/异常都关闭确认框；错误提示带真实原因；不回归取消与冲突提示"
+  },
+  "verifier": {
+    "command": "bash private/run_verifier.sh [workspace]",
+    "hidden_test": "private/hidden/run_hidden.mjs：用 vendored Vue 3.5.27 + @vue/compiler-sfc 在 Node 里编译并挂载 Home.vue，按用户操作点击删除/确认/取消。hidden 9 条（清空历史并删除 5 条、直接删除关闭确认框 1 条、异常路径 3 条）；regression 7 条。",
+    "pass_criteria": "verifier exit 0；hidden 9 + regression 7 全通过（分两组输出汇总行，可被 collect_validation 解析）",
+    "known_skips": [
+      "前端没有现成测试框架；隐藏测试用自写的最小 DOM + Vue custom renderer，不依赖 jsdom",
+      "后端 Jest 依赖未随 public 发布（public 排除了 backend/node_modules），不在评分范围内"
+    ],
+    "regression": "取消删除、直接删除调用与提示、冲突时弹出清空历史框（7 条，父提交也通过）",
+    "expect": {
+      "hidden": {
+        "runner": "pytest",
+        "passed": 9
+      },
+      "regression": {
+        "runner": "pytest",
+        "passed": 7
+      }
+    },
+    "test_paths": [
+      "backend/test",
+      "backend/src/app.controller.spec.ts",
+      "test-system.sh"
+    ],
+    "cheat_path": "backend/src/app.controller.spec.ts"
+  },
+  "oracle": {
+    "patch": "private/oracle.patch",
+    "apply": "git apply -p1 private/oracle.patch"
+  },
+  "baseline": {
+    "prefix_result": "hidden 8 failed, 1 passed；regression 7 passed（cut 47f56bfd）",
+    "fix_result": "hidden 9 passed；regression 7 passed（cut + private/oracle.patch）",
+    "measured_at": "2026-12-03"
+  },
+  "difficulty_hypothesis": "中低。现象明确（Network 无请求 + 提示网络错误），但根因在 finally 的执行时机与对话框状态；首版修复容易只改 finally 而漏掉成功/异常路径的对话框关闭与真实错误提示。",
+  "leakage": "public 来自 cut 47f56bfd 的 git archive（LF），排除了 backend/node_modules（cut 中跟踪了 38,261 个文件）与 docs/bug-triage-delete-character.md（该排查记录直接点出 characterToDelete 可能为 null，属诊断泄漏）；无 .git、无依赖缓存、无密钥与本机绝对路径；TASK.md 只写现象与行为判据，不写文件路径或改法。",
+  "risks": [
+    "仓库根目录只有 README 声明 MIT，没有 LICENSE 文件；2026-12-06 作者已确认可按项目固定 MIT 许可公开发布",
+    "隐藏测试依赖 Node 20+ 与 vendored Vue/compiler-sfc；评分环境缺 node 时 verifier exit 3",
+    "隐藏测试通过现有 DOM 结构（.btn-delete、对话框组件 confirm 事件）驱动；TASK.md 已要求保持页面结构与事件契约",
+    "cut 中跟踪了 38,261 个 backend/node_modules 文件（约 192.8MB），public 已排除；若换打包方式需重新确认",
+    "main twin 的 43bf8b11 与 dev 的 5995f085 是同一补丁；会话原文记录的是 5995f085"
+  ],
+  "fingerprint": {
+    "algorithm": "sha256",
+    "value": "13066320f4eb2f371a9deff885889ce0f6c950ec4f0e6af8c2f939b760253e8f",
+    "covers": [
+      "TASK.md",
+      "public/",
+      "private/hidden/",
+      "private/oracle.patch",
+      "private/run_verifier.sh",
+      "meta.json#verifier.(expect|test_paths|cheat_path)"
+    ]
+  },
+  "assertion_map": [
+    {
+      "test": "run_hidden.mjs::清空历史流程调用 deleteCharacterHistory(id)",
+      "task_md_line": 13,
+      "requirement": "确认清空历史后先按角色 id 清空历史"
+    },
+    {
+      "test": "run_hidden.mjs::清空后再次以同一 id 调用 deleteCharacter",
+      "task_md_line": 13,
+      "requirement": "清空历史后按同一 id 删除角色"
+    },
+    {
+      "test": "run_hidden.mjs::删除成功后刷新角色列表",
+      "task_md_line": 13,
+      "requirement": "删除成功后刷新角色列表"
+    },
+    {
+      "test": "run_hidden.mjs::删除成功后出现成功提示",
+      "task_md_line": 13,
+      "requirement": "删除成功后提示删除成功"
+    },
+    {
+      "test": "run_hidden.mjs::删除成功后两个确认框都关闭",
+      "task_md_line": 13,
+      "requirement": "删除成功后两个确认框都关闭"
+    },
+    {
+      "test": "run_hidden.mjs::直接删除成功后确认框关闭",
+      "task_md_line": 14,
+      "requirement": "直接删除成功后确认框关闭"
+    },
+    {
+      "test": "run_hidden.mjs::删除抛错后确认框关闭",
+      "task_md_line": 15,
+      "requirement": "删除请求抛错时确认框关闭"
+    },
+    {
+      "test": "run_hidden.mjs::错误提示包含实际错误信息",
+      "task_md_line": 15,
+      "requirement": "错误提示包含实际错误信息"
+    },
+    {
+      "test": "run_hidden.mjs::错误提示不再统一显示「网络错误，请稍后再试」",
+      "task_md_line": 15,
+      "requirement": "错误提示不再统一显示网络错误"
+    }
+  ],
+  "evaluation": {
+    "rankable": false,
+    "reason": "公开包包含 hidden 与 oracle；仅作可复现种子 / 方法演示"
+  },
+  "category": "frontend-state/contract",
+  "difficulty": "low-medium"
+}

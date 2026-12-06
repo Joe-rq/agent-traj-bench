@@ -1,0 +1,49 @@
+{
+  "name": "harness-lab",
+  "version": "1.1.0",
+  "description": "AI 项目的研发治理层模板",
+  "bin": {
+    "harness-install": "scripts/harness-install.mjs"
+  },
+  "scripts": {
+    "docs:impact": "git -c safe.directory=* status --porcelain=v1 -uall > .claude/.docs-impact-status && node scripts/docs-verify.mjs --status-file .claude/.docs-impact-status --impact-only",
+    "docs:impact:json": "git -c safe.directory=* status --porcelain=v1 -uall > .claude/.docs-impact-json-status && node scripts/docs-verify.mjs --status-file .claude/.docs-impact-json-status --impact-only --format json",
+    "docs:verify": "git -c safe.directory=* status --porcelain=v1 -uall > .claude/.docs-verify-status && node scripts/docs-verify.mjs --status-file .claude/.docs-verify-status",
+    "check:governance": "git -c safe.directory=* status --porcelain=v1 -uall > .claude/.check-governance-status && node scripts/check-governance.mjs --status-file .claude/.check-governance-status",
+    "req": "node scripts/req-cli.mjs",
+    "req:create": "node scripts/req-cli.mjs create",
+    "req:start": "node scripts/req-cli.mjs start",
+    "req:block": "node scripts/req-cli.mjs block",
+    "req:complete": "git -c safe.directory=* status --porcelain=v1 -uall > .claude/.req-complete-status && node scripts/req-cli.mjs complete --status-file .claude/.req-complete-status",
+    "req:status": "node scripts/req-cli.mjs status",
+    "req:experience": "node scripts/req-cli.mjs experience",
+    "req:reflect": "node scripts/req-reflect.mjs",
+    "req:align": "node scripts/req-align.mjs",
+    "lint": "node scripts/template-guard.mjs lint",
+    "test": "node tests/governance.test.mjs && node tests/req-status-json.test.mjs",
+    "build": "node scripts/template-guard.mjs build",
+    "verify": "node scripts/template-guard.mjs verify",
+    "harness:install": "node scripts/harness-install.mjs",
+    "harness:doctor": "node scripts/harness-doctor.mjs"
+  },
+  "keywords": [
+    "harness-engineering",
+    "ai",
+    "agent",
+    "governance",
+    "workflow",
+    "template",
+    "ai-engineering",
+    "collaboration"
+  ],
+  "author": "Harness Lab contributors",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Joe-rq/harness-lab.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Joe-rq/harness-lab/issues"
+  },
+  "homepage": "https://github.com/Joe-rq/harness-lab#readme"
+}

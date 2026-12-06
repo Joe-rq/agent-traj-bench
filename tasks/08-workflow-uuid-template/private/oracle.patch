@@ -1,0 +1,13 @@
+diff --git a/backend/app/core/workflow/workflow_context.py b/backend/app/core/workflow/workflow_context.py
+--- a/backend/app/core/workflow/workflow_context.py
++++ b/backend/app/core/workflow/workflow_context.py
+@@ -7,7 +7,8 @@ from typing import Any, Dict
+ import re
+
+
+-TEMPLATE_PATTERN = re.compile(r"\{\{(\w+(?:\.\w+)*)\}\}")
++# Support node IDs with hyphens (UUIDs like beddf374-3de6-4aba-bd0e-03a49b5baac7)
++TEMPLATE_PATTERN = re.compile(r"\{\{([\w-]+(?:\.[\w-]+)*)\}\}")
+
+
+ class ExecutionContext:

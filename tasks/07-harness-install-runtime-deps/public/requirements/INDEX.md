@@ -1,0 +1,71 @@
+# REQ 索引
+
+本目录存放所有 REQ（需求规格说明书）。
+
+## 命名规则
+
+```
+requirements/{status}/REQ-{YYYY}-{NNN}-{brief-desc}.md
+```
+
+- `status`: `in-progress` | `completed` | `on-hold`
+- `YYYY`: 年份
+- `NNN`: 当年序号（001 开始）
+- `brief-desc`: 简短英文描述（kebab-case）
+
+## 当前活跃 REQ
+
+- 无
+
+## 当前搁置 REQ
+
+- `REQ-2026-901-suspended-example.md`（示例 REQ - 演示搁置状态）
+
+## 最近完成 REQ
+
+- `REQ-2026-058-worktree-local-isolation.md`（真实整改：支持 worktree 本地隔离模式）
+- `REQ-2026-057-feat-harness-setup-execution-optimization.md`（真实整改：feat: harness setup execution optimization）
+- `REQ-2026-056-feat-harness-setup-skill.md`（真实整改：feat: 完善 harness-setup skill 与一键迁移分发契约）
+- `REQ-2026-055-phase-6a-req-status-by-id.md`（真实整改：Phase 6a: req:status --id 按 REQ ID 查询状态）
+- `REQ-2026-054-phase-6a-req-status-json-external-mappings.md`（真实整改：Phase 6a: req status --json + external mappings）
+- `REQ-2026-053-phase-5-precompact-hook-autonomous.md`（真实整改：Phase 5 集成验证 — PreCompact hook + autonomous 端到端）
+- `REQ-2026-052-phase-5-6.md`（真实整改：Phase 5.6 不变量清理）
+- `REQ-2026-051-phase-5-5.md`（真实整改：Phase 5.5 部署守卫）
+- `REQ-2026-050-phase-5-4-autonomous.md`（真实整改：Phase 5.4 autonomous 模式实质化）
+- `REQ-2026-049-phase-5-3.md`（真实整改：Phase 5.3 上下文续传）
+- `REQ-2026-048-phase-5-2.md`（真实整改：Phase 5.2 自恢复指令）
+- `REQ-2026-047-phase-51-watchdog.md`（真实整改：Phase 5.1 Watchdog（看门狗））
+- `REQ-2026-046-phase-4b4c-auto-review.md`（真实整改：Phase 4B+4C — Auto QA & Auto Review）
+- `REQ-2026-045-phase-4a-review-gatekeeper.md`（真实整改：Phase 4A — Review Agent Isolation）
+- `REQ-2026-044-phase-3c-risk-tracker.md`（真实整改：Phase 3C 风险追踪）
+- `REQ-2026-043-phase-3b-scope-guard.md`（真实整改：Phase 3B 范围强制（防越界））
+- `REQ-2026-042-phase-3a-stop-sessionend.md`（真实整改：Phase 3A: 基础安全模式（模式切换 + Stop 评估器 + SessionEnd 反思））
+- `REQ-2026-041-commit-msg-hook.md`（真实整改：commit-msg hook 校验提交消息格式）
+- `REQ-2026-040-phase-2b-req-cli-type.md`（真实整改：Phase 2B 补充：req-cli --type 参数化，统一模板源）
+- `REQ-2026-039-phase-2b-specialized-req-slash-commands-bugfix-feature-refactor.md`（真实整改：Phase 2B: specialized REQ slash commands (bugfix/feature/refactor)）
+- `REQ-2026-038-phase-2a-onboarding-dx-harness-doctor-and-first-req-wizard.md`（真实整改：Phase 2A: Onboarding DX — harness-doctor and first-req wizard）
+- `REQ-2026-037-phase-1-invariant-quality-gate-lifecycle-and-injection.md`（真实整改：Phase 1: invariant quality gate, lifecycle, and injection）
+- `REQ-2026-036-learning-loop-experience-feedback.md`（真实整改：学习闭环：经验回流机制）
+- `REQ-2026-035-governance-error-classifier.md`（真实整改：错误分类器：结构化治理错误与恢复策略）
+- `REQ-2026-034-loop-detection-and-exempt-ttl.md`（真实整改：循环检测与豁免 TTL 机制）
+- `REQ-2026-033-req-granularity-4-entity-rule.md`（真实整改：REQ 颗粒度 4 实体原则）
+- `REQ-2026-032-experience-doc-quality-gate.md`（真实整改：Experience 文档质量门禁）
+- `REQ-2026-032-feedback-meta-reflection-alignment.md`（真实整改：反馈机制增强：元反思与对齐）
+- `REQ-2026-001-template-hardening.md`（模板加固）
+- `REQ-2026-031-governance.md`（真实整改：Governance: 强制经验沉淀闭环）
+- `REQ-2026-030-harness-setup-req.md`（真实整改：修复 harness-setup 移植时污染目标项目的 REQ 数据）
+- `REQ-2026-029-design-doc-creation-flow.md`（真实整改：优化设计文档创建流程）
+- `REQ-2026-028-critical-path-tests.md`（真实整改：补充关键路径测试）
+- `REQ-2026-027-hook-timeout-config.md`（真实整改：Hook timeout 可配置化）
+- `REQ-2026-026-error-log-persistence.md`（真实整改：添加错误日志持久化）
+- `REQ-2026-025-regex-replace-boundary-fix.md`（真实整改：修复正则替换边界风险）
+- `REQ-2026-024-harness-self-governance.md`（真实整改：harness-lab 自治理机制）
+- `REQ-2026-023-req-enforcement-refine.md`（真实整改：REQ 强制机制细化）
+- `REQ-2026-022-req-check-post-write.md`（真实整改：REQ 后置写入校验）
+- `REQ-2026-021-post-write-verify.md`（真实整改：增强写入后验证机制）
+- `REQ-2026-020-req-phase-cleanup.md`（真实整改：REQ 阶段标记文件清理机制）
+- `REQ-2026-019-sync-write-verify.md`（真实整改：同步写入与可靠性验证）
+- `REQ-2026-018-session-start-restore.md`（真实整改：会话启动上下文恢复）
+- `REQ-2026-017-req-check-refactor.md`（真实整改：重构 req-check.sh 为模块化 CLI）
+- `REQ-2026-016-lint-shell-scripts.md`（真实整改：Shell 脚本 lint 修复）
+- `REQ-2026-015-self-governance.md`（真实整改：harness-lab 自治理机制）

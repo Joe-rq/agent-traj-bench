@@ -1,0 +1,59 @@
+diff --git a/scripts/harness-install.mjs b/scripts/harness-install.mjs
+--- a/scripts/harness-install.mjs
++++ b/scripts/harness-install.mjs
+@@ -92,6 +92,8 @@
+     files: [
+       'scripts/req-cli.mjs',
+       'scripts/req-validation.mjs',
++      'scripts/error-classifier.mjs',
++      'scripts/worktree-utils.mjs',
+       'scripts/docs-verify.mjs',
+       'scripts/check-governance.mjs',
+       'scripts/docs-sync-rules.json',
+@@ -118,6 +120,7 @@
+       'scripts/req-check.sh',
+       'scripts/session-start.js',
+       'scripts/req-check.js',
++      'scripts/worktree-utils.mjs',
+     ],
+     hook: true,
+   },
+@@ -422,7 +425,7 @@
+ }
+ 
+ // 清理框架自身的 REQ 数据
+-export function sanitizeFrameworkData(targetDir) {
++export function sanitizeFrameworkData(targetDir, existingFiles = []) {
+   const results = {
+     removed: [],
+     reset: [],
+@@ -491,7 +494,10 @@
+ 
+   // 4. 重置 INDEX.md - 清空"最近完成"列表
+   const indexPath = path.join(targetDir, 'requirements', 'INDEX.md');
+-  if (fs.existsSync(indexPath)) {
++  if (existingFiles.includes('requirements/INDEX.md')) {
++    // 安装时跳过的目标项目索引不能在清理阶段被重写。
++    results.preserved.push('requirements/INDEX.md');
++  } else if (fs.existsSync(indexPath)) {
+     let content = fs.readFileSync(indexPath, 'utf-8');
+ 
+     // 重置当前活跃 REQ 为无
+@@ -533,7 +539,7 @@
+       const targetPath = path.join(targetDir, file);
+ 
+       // 检查是否需要跳过
+-      if (skipExisting && existingFiles.includes(file)) {
++      if (skipExisting && (existingFiles.includes(file) || fs.existsSync(targetPath))) {
+         skipped.push(file);
+         continue;
+       }
+@@ -1151,7 +1157,7 @@
+ 
+   // 清理框架自身数据
+   log('\n🧹 清理框架数据...', 'blue');
+-  const sanitizeResults = sanitizeFrameworkData(targetDir);
++  const sanitizeResults = sanitizeFrameworkData(targetDir, results.skipped);
+   if (sanitizeResults.removed.length > 0) {
+     log(`   ✅ 已移除: ${sanitizeResults.removed.length} 个框架文件`, 'green');
+   }

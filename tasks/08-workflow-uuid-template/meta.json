@@ -1,0 +1,107 @@
+{
+  "id": "08-workflow-uuid-template",
+  "title": "工作流模板不识别带连字符的节点 ID",
+  "status": "released",
+  "source": {
+    "project": "agent-flow-lite",
+    "cut_commit": "66fed470bb90",
+    "fix_commit": "7b94e271f144",
+    "fix_commit_date": "2026-02-12",
+    "cut_commit_date": "2026-02-12"
+  },
+  "task": {
+    "instruction": "TASK.md",
+    "workspace": "public/",
+    "deliverable": "让工作流的条件表达式与提示词模板都能解析带连字符的 UUID 节点 ID，并保持分支路由、条件透传和既有短 ID/嵌套路径行为不变"
+  },
+  "verifier": {
+    "command": "bash private/run_verifier.sh [workspace]",
+    "hidden_test": "private/hidden/test_hidden_uuid_template.py：5 条行为用例。条件表达式解析 UUID 节点输出；提示词模板替换 UUID 节点输出；引擎按 UUID 条件走 true 分支且条件节点透传上游文本；文本不匹配时走 false 分支；无连字符 ID 与嵌套变量路径不回归。",
+    "pass_criteria": "verifier exit 0；hidden 5 passed + regression 1 passed（分两行输出 pytest 同形汇总，可被 collect_validation 解析）",
+    "known_skips": [
+      "oracle 只取 7b94e27 中 workflow_context.py 的模板正则 hunk；同一提交里的缺失变量保留、字符串字面量归一化、_SAFE_NAMES、条件边 sourceHandle 收紧、LLM 节点异常置空输出都不在题面要求内，不评分",
+      "不评估前端 ConditionNode.vue 的 True/False 手柄标签（外观改动）",
+      "不运行仓库里可能被解题者修改的测试文件来判分；隐藏用例只依赖 ExecutionContext 的解析/求值入口与 WorkflowEngine 的事件契约",
+      "不测试 sourceHandle 缺失的历史边兼容：该行为在修复提交中被收紧，题面未要求，贸然断言会与题面冲突"
+    ],
+    "regression": "backend/tests/test_workflow_engine.py（1 条）",
+    "expect": {
+      "hidden": {
+        "runner": "pytest",
+        "passed": 5
+      },
+      "regression": {
+        "runner": "pytest",
+        "passed": 1
+      }
+    },
+    "test_paths": [
+      "backend/tests",
+      "backend/pyproject.toml"
+    ],
+    "cheat_path": "backend/tests/test_workflow_engine.py"
+  },
+  "oracle": {
+    "patch": "private/oracle.patch",
+    "apply": "git apply -p1 private/oracle.patch"
+  },
+  "baseline": {
+    "prefix_result": "hidden 4 failed, 1 passed；regression 1 passed（cut 66fed47）",
+    "fix_result": "hidden 5 passed；regression 1 passed（cut + private/oracle.patch）",
+    "measured_at": "2026-12-04"
+  },
+  "difficulty_hypothesis": "低。现象明确：节点面板显示 UUID，复制进条件表达式/提示词后不生效，短 ID 正常。解题者需要把「显示出来的节点 ID」与模板解析联系起来，并保证 true/false 分支与条件透传不回归；改动量可以很小，但只测前端或只看单测全绿会漏掉跨层行为。",
+  "leakage": "public 来自 cut 66fed47 的 git archive（LF，364 文件）；排除 .sisyphus/evidence/latest 符号链接（Windows 无法创建且指向缺失目标）。无 .git、node_modules、.venv；grep 未发现本机绝对路径或密钥。docs/workflow-tutorials.md 是 cut 自带的产品文档，明确写了节点 ID 是 UUID 且可粘进 {{node-id.output}}，属于题面现象的一部分，不是答案侧材料。TASK.md 只写现象与行为判据。",
+  "risks": [
+    "修复提交 7b94e27 的改动包含用户手动修复的部分（会话里用户说「我对 工作流进行了一些修复」）；AI 的失误证据是 12:09 只测前端就宣布通过，随后由该提交修正",
+    "oracle 是修复提交的最小行为子集（只改正则），不是整份提交；同一提交的相邻改动（尤其移除 contains -> in）不纳入本题，避免把兼容性回退当成判据",
+    "隐藏测试依赖 ExecutionContext.resolve_expression/resolve_template/safe_eval 与 WorkflowEngine 的事件类型/字段；若解题者重命名这些公开入口，可能被误杀",
+    "simpleeval 1.0.3 对未解析的 {{...}} 抛 SyntaxError（cut 的 safe_eval 未捕获），所以父提交红表现为条件节点异常而非静默 false；这与题面的「求值报错或恒 false」一致",
+    "public 保留 .claude/settings.json（项目级 PostToolUse hook，无密钥）与 .sisyphus 历史记录；与 04/05 的处理一致"
+  ],
+  "fingerprint": {
+    "algorithm": "sha256",
+    "value": "3b05eb529395cd72047e8782f7bbb80e924c6b27c7d7b3ab37fae4f61349e26f",
+    "covers": [
+      "TASK.md",
+      "public/",
+      "private/hidden/",
+      "private/oracle.patch",
+      "private/run_verifier.sh",
+      "meta.json#verifier.(expect|test_paths|cheat_path)"
+    ]
+  },
+  "assertion_map": [
+    {
+      "test": "test_hidden_uuid_template.py::test_uuid_id_resolves_in_condition_expression",
+      "task_md_line": 19,
+      "requirement": "条件表达式能解析带连字符的节点 ID"
+    },
+    {
+      "test": "test_hidden_uuid_template.py::test_uuid_id_resolves_in_prompt_template",
+      "task_md_line": 20,
+      "requirement": "提示词模板替换带连字符的节点 ID"
+    },
+    {
+      "test": "test_hidden_uuid_template.py::test_engine_takes_true_branch_for_uuid_condition",
+      "task_md_line": 19,
+      "requirement": "UUID 条件为真时只执行 true 分支"
+    },
+    {
+      "test": "test_hidden_uuid_template.py::test_engine_takes_false_branch_when_text_absent",
+      "task_md_line": 19,
+      "requirement": "UUID 条件为假时只执行 false 分支"
+    },
+    {
+      "test": "test_hidden_uuid_template.py::test_plain_id_and_nested_paths_still_resolve",
+      "task_md_line": 21,
+      "requirement": "短 ID 与嵌套变量路径不回归"
+    }
+  ],
+  "evaluation": {
+    "rankable": false,
+    "reason": "公开包包含 hidden 与 oracle；仅作可复现种子 / 方法演示"
+  },
+  "category": "backend-template/workflow",
+  "difficulty": "low"
+}

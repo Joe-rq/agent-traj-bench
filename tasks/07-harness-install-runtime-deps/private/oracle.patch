@@ -1,0 +1,46 @@
+diff --git a/scripts/harness-install.mjs b/scripts/harness-install.mjs
+index d3f1aff..44d304c 100644
+--- a/scripts/harness-install.mjs
++++ b/scripts/harness-install.mjs
+@@ -92,6 +92,8 @@ export const modules = {
+     files: [
+       'scripts/req-cli.mjs',
+       'scripts/req-validation.mjs',
++      'scripts/error-classifier.mjs',
++      'scripts/worktree-utils.mjs',
+       'scripts/docs-verify.mjs',
+       'scripts/check-governance.mjs',
+       'scripts/docs-sync-rules.json',
+diff --git a/scripts/req-check.js b/scripts/req-check.js
+index 8699cf8..fb59224 100644
+--- a/scripts/req-check.js
++++ b/scripts/req-check.js
+@@ -11,6 +11,7 @@
+ import fs from 'fs';
+ import path from 'path';
+ import { execSync } from 'child_process';
++import { getExemptPath, getProgressPath } from './worktree-utils.mjs';
+ 
+ const colors = {
+   reset: '\x1b[0m',
+@@ -32,7 +33,7 @@ function getGitRoot() {
+ }
+ 
+ function readProgressFile(rootDir) {
+-  const progressPath = path.join(rootDir, '.claude', 'progress.txt');
++  const progressPath = getProgressPath(rootDir);
+   if (!fs.existsSync(progressPath)) {
+     return null;
+   }
+@@ -46,8 +47,9 @@ function parseActiveReq(content) {
+ }
+ 
+ function isExempt(rootDir) {
+-  const exemptPath = path.join(rootDir, '.claude', '.req-exempt');
+-  return fs.existsSync(exemptPath);
++  const exemptPath = getExemptPath(rootDir);
++  const globalExemptPath = path.join(rootDir, '.claude', '.req-exempt');
++  return fs.existsSync(exemptPath) || fs.existsSync(globalExemptPath);
+ }
+ 
+ function isRequirementsOrDocsFile(targetFile, rootDir) {

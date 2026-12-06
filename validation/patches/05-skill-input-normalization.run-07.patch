@@ -1,0 +1,23 @@
+diff --git a/backend/app/core/skill/skill_loader.py b/backend/app/core/skill/skill_loader.py
+--- a/backend/app/core/skill/skill_loader.py
++++ b/backend/app/core/skill/skill_loader.py
+@@ -259,6 +259,8 @@
+         """
+         Parse raw inputs from frontmatter into SkillInput objects.
+ 
++        Use the input name for missing labels and normalize legacy input types to text.
++
+         Args:
+             raw_inputs: List of raw input dictionaries from frontmatter
+ 
+@@ -271,8 +273,8 @@
+         inputs = [
+             SkillInput(
+                 name=inp.get("name", ""),
+-                label=inp.get("label", ""),
+-                type=inp.get("type", "text"),
++                label=inp.get("label") or inp["name"],
++                type=inp.get("type") if inp.get("type") in ("text", "textarea") else "text",
+                 required=inp.get("required", False),
+                 default=inp.get("default"),
+                 description=inp.get("description"),

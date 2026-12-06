@@ -1,0 +1,20 @@
+diff --git a/scripts/harness-install.mjs b/scripts/harness-install.mjs
+--- a/scripts/harness-install.mjs
++++ b/scripts/harness-install.mjs
+@@ -92,6 +92,8 @@
+     files: [
+       'scripts/req-cli.mjs',
+       'scripts/req-validation.mjs',
++      'scripts/error-classifier.mjs',
++      'scripts/worktree-utils.mjs',
+       'scripts/docs-verify.mjs',
+       'scripts/check-governance.mjs',
+       'scripts/docs-sync-rules.json',
+@@ -117,6 +119,7 @@
+       'scripts/session-start.sh',
+       'scripts/req-check.sh',
+       'scripts/session-start.js',
++      'scripts/worktree-utils.mjs',
+       'scripts/req-check.js',
+     ],
+     hook: true,

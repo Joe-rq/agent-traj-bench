@@ -1,0 +1,53 @@
+diff --git a/frontend/src/views/Home.vue b/frontend/src/views/Home.vue
+--- a/frontend/src/views/Home.vue
++++ b/frontend/src/views/Home.vue
+@@ -265,39 +265,38 @@
+     toast.success(data.message || '删除成功')
+   } catch (error) {
+     console.error('删除操作出错:', error)
+-    toast.error('网络错误，请稍后再试')
++    toast.error(error?.message || String(error))
+   } finally {
+-    characterToDelete.value = null
++    showDeleteDialog.value = false
++    // 等待清空历史确认时，保留角色供下一步使用。
++    if (!showClearHistoryDialog.value) {
++      characterToDelete.value = null
++    }
+   }
+ }
+ 
+ async function handleClearHistoryAndDelete() {
+   try {
+-    console.log('开始清空历史...', characterToDelete.value.id)
+-    const clearResult = await deleteCharacterHistory(characterToDelete.value.id)
+-    console.log('清空历史结果:', clearResult)
++    const characterId = characterToDelete.value.id
++    const clearResult = await deleteCharacterHistory(characterId)
+ 
+     if (!clearResult.ok) {
+       toast.error(clearResult.data?.error?.message || clearResult.data?.message || '清空历史失败')
+       return
+     }
+ 
+-    console.log('开始删除角色...')
+-    const retry = await deleteCharacter(characterToDelete.value.id)
+-    console.log('删除角色结果:', retry)
++    const retry = await deleteCharacter(characterId)
+ 
+     if (!retry.ok) {
+       toast.error(retry.data?.error?.message || retry.data?.message || '删除失败')
+       return
+     }
+ 
+-    console.log('刷新角色列表...')
+     characters.value = await fetchCharacters()
+     toast.success(retry.data?.message || '删除成功')
+   } catch (error) {
+     console.error('删除操作出错:', error)
+-    console.error('错误详情:', JSON.stringify(error))
+-    toast.error('网络错误，请稍后再试')
++    toast.error(error?.message || String(error))
+   } finally {
+     showClearHistoryDialog.value = false
+     showDeleteDialog.value = false

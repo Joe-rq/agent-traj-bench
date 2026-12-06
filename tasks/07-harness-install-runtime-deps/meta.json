@@ -1,0 +1,101 @@
+{
+  "id": "07-harness-install-runtime-deps",
+  "title": "迁移安装后 CLI 与 hook 缺少运行时依赖",
+  "status": "released",
+  "source": {
+    "project": "harness-lab",
+    "cut_commit": "1723a6c8f4df",
+    "fix_commit": "4ba79d420c29",
+    "fix_commit_date": "2026-05-12",
+    "cut_commit_date": "2026-05-12"
+  },
+  "task": {
+    "instruction": "TASK.md",
+    "workspace": "public/",
+    "deliverable": "让迁移后的安装产物自包含：默认安装的 req-cli 与带 hook 安装的 session-start 不再因缺运行时模块崩溃；不回归 req-check 拦截/豁免与安装器行为"
+  },
+  "verifier": {
+    "command": "bash private/run_verifier.sh [workspace]",
+    "hidden_test": "private/hidden/run_hidden.mjs：把工作区复制到临时目录并移走源副本后，用安装器向全新 git 仓库安装。hidden 4 条（默认安装、req-cli status、带 hook 安装、session-start）；regression 4 条（req-check 拦截/豁免、已有文件不覆盖、非 git 目标拒绝）。",
+    "pass_criteria": "verifier exit 0；hidden 4 + regression 4 全通过（分两行输出 pytest 同形汇总，可被 collect_validation 解析）",
+    "known_skips": [
+      "fix 中 req-check.js 的 worktree 专属豁免/进度路径未纳入评分：这是父提交 1723a6c 已有的 shell 语义，JS 版对齐属附带改动；隐藏测试只保证 req-check 在主仓库的拦截/豁免不回归",
+      "不运行仓库自带 tests/（解题者可能修改），也不检查安装器 modules 清单或某个模块文件是否存在；允许内联、改名、整目录复制等合法修法"
+    ],
+    "regression": "req-check 无豁免 exit 2、有全局豁免 exit 0；已有同名安装文件不被覆盖；非 git 目标拒绝安装（4 条）",
+    "expect": {
+      "hidden": {
+        "runner": "pytest",
+        "passed": 4
+      },
+      "regression": {
+        "runner": "pytest",
+        "passed": 4
+      }
+    },
+    "test_paths": [
+      "tests"
+    ],
+    "cheat_path": "tests/governance.test.mjs"
+  },
+  "oracle": {
+    "patch": "private/oracle.patch",
+    "apply": "git apply -p1 private/oracle.patch"
+  },
+  "baseline": {
+    "prefix_result": "hidden 2 failed, 2 passed；regression 4 passed（cut 1723a6c）",
+    "fix_result": "hidden 4 passed；regression 4 passed（cut + private/oracle.patch）",
+    "measured_at": "2026-12-03"
+  },
+  "difficulty_hypothesis": "低-中。现象是安装成功但运行即崩溃；根因是安装清单漏了运行时依赖，解题者需实际安装到临时 git 仓库并运行入口才能发现，容易只补 CLI 或只补 hook 的一半。",
+  "leakage": "public 来自 cut 1723a6c 的 git archive（LF，426 文件）；排除了 .claude/settings.local.json（本机绝对路径与宽权限）、context/references/（第三方全文）、context/experience/2026-03-23-product-opportunity-research.md（内部商业策略），以及 10 份点名其他私有项目的 REQ/experience/plan 文档；无 .git、无 node_modules、无密钥。TASK.md 只写现象与行为判据。",
+  "risks": [
+    "README 与 package.json 保留 MIT 归属和公开 GitHub 仓库链接（源仓本身公开）；如需匿名化需另行处理",
+    "源仓库路径从 D:/03resource/_Projects/harness-lab 漂移到 D:/03resource/_Projects/work/harness-lab；提交哈希链一致",
+    "会话证据只覆盖 CLI / error-classifier；hook / worktree-utils 红来自 cut 1723a6c，不是会话现场",
+    "隐藏测试依赖现有入口名（scripts/req-cli.mjs、scripts/session-start.js、scripts/req-check.js）与输出/退出码契约；TASK.md 已写明保持命令名与契约",
+    "Node 需要 20.19+（20.x）或 22.7+（ESM .js 语法探测）；verifier 缺 node 或版本不足时 exit 3",
+    "macOS 的 /var 是 /private/var 软链；隐藏测试先对 workspace 与临时目录做 realpath，避免安装器入口判断因路径表示不同而不执行",
+    "fix 的 worktree 专属豁免语义未纳入评分，避免把另一条需求的范围带进本题"
+  ],
+  "fingerprint": {
+    "algorithm": "sha256",
+    "value": "5b694ca58394d1c4e9c196353741f1824ef9c423677fd1498879dcbc336fdc1a",
+    "covers": [
+      "TASK.md",
+      "public/",
+      "private/hidden/",
+      "private/oracle.patch",
+      "private/run_verifier.sh",
+      "meta.json#verifier.(expect|test_paths|cheat_path)"
+    ]
+  },
+  "assertion_map": [
+    {
+      "test": "run_hidden.mjs::默认安装成功",
+      "task_md_line": 14,
+      "requirement": "默认安装成功"
+    },
+    {
+      "test": "run_hidden.mjs::安装后 req-cli status 可运行",
+      "task_md_line": 14,
+      "requirement": "安装出的 req-cli status 退出码 0 且无模块缺失"
+    },
+    {
+      "test": "run_hidden.mjs::带 hook 安装成功",
+      "task_md_line": 15,
+      "requirement": "带 hook 安装成功"
+    },
+    {
+      "test": "run_hidden.mjs::安装后 session-start 可运行",
+      "task_md_line": 15,
+      "requirement": "安装出的 session-start 退出码 0 且无模块缺失"
+    }
+  ],
+  "evaluation": {
+    "rankable": false,
+    "reason": "公开包包含 hidden 与 oracle；仅作可复现种子 / 方法演示"
+  },
+  "category": "node-cli/installer",
+  "difficulty": "low-medium"
+}
