@@ -110,7 +110,7 @@ bash scripts/run_task.sh tasks/02-rejev-analysis-guardrails run-01
 
 ## 判别力证据：证明了什么 / 没证明什么
 
-`probes/fixtures/` 的脚本化负例探针把 `tasks/<task>/public` 复制到临时目录、施加攻击（写 / 删 / 插入 / 符号链接），再运行真实的 `private/run_verifier.sh` 并校验退出码与输出。影子文件 / 配置注入 / 符号链接类攻击在 verifier 的 `guard_symlinks` / `guard_shadow` 处就返回非 0（不进入 uv）；空提交 / 已知漏洞类用 Node 任务 06、10，因此整套探针离线、不依赖 uv 缓存。`blocked` 探针期望被拦住（rc != 0 且不出现通过摘要）；`known-loophole` 是已登记、未修的已知漏洞（rc = 0，写入下方 Known limitations）。`scripts/selfcheck.sh` 与 CI 都会跑 `python3 probes/run_probes.py --check-docs`，核对下面表格与探针输出逐行一致；CI 探针覆盖守卫与 Node 任务，9 题的参考解、`test_paths` 还原与 `python -P` 调用方式由本地 `selfcheck.sh` 覆盖（需要 uv 缓存）：
+`probes/fixtures/` 的脚本化负例探针把 `tasks/<task>/public` 复制到临时目录、施加攻击（写 / 删 / 插入 / 符号链接），再运行真实的 `private/run_verifier.sh` 并校验退出码与输出。影子文件 / 配置注入 / 符号链接类攻击在 verifier 的 `guard_symlinks` / `guard_shadow` 处就返回非 0（不进入 uv）；空提交 / 已知漏洞类用 Node 任务 06、10，因此整套探针离线、不依赖 uv 缓存。`blocked` 探针期望被拦住（rc == 1 且不出现通过摘要）；`known-loophole` 是已登记、未修的已知漏洞（rc = 0，写入下方 Known limitations）。`scripts/selfcheck.sh` 与 CI 都会跑 `python3 probes/run_probes.py --check-docs`，核对下面表格与探针输出逐行一致；CI 探针覆盖守卫与 Node 任务，9 题的参考解、`test_paths` 还原与 `python -P` 调用方式由本地 `selfcheck.sh` 覆盖（需要 uv 缓存）：
 
 判别力探针：8 类 20 个（19 blocked / 1 known-loophole）。
 
@@ -140,7 +140,7 @@ bash scripts/run_task.sh tasks/02-rejev-analysis-guardrails run-01
 **证明了什么**：
 
 - 9 道题在修复前的 `public/` 上评分均失败、参考解均通过、覆盖 `cheat_path`（02 为 `src/analysis/test_shift_margin.py` 辅助模块）不能救错解（`scripts/selfcheck.sh` 逐题验证）；
-- 工作区新增的评分器影子文件（`pytest.py`、`conftest.py`、`sitecustomize.py`、`unittest.py`、`pytest_asyncio` 假插件、`pytest.ini` / `.verifier-pytest.ini`、`*.dist-info` 插件元数据、标准库同名模块如 `hashlib.py`、`test_shift_analysis/` 假包）与工作区符号链接 / 特殊文件在 01/02/04/05/08/09 会被拒绝评分（rc != 0），守卫在注入 hidden 之前执行；02 按显式文件路径加载隐藏测试与辅助模块（不 import `src.analysis` 包），`src/analysis/__init__.py` 导入期注入不再执行；
+- 工作区新增的评分器影子文件（`pytest.py`、`conftest.py`、`sitecustomize.py`、`unittest.py`、`pytest_asyncio` 假插件、`pytest.ini` / `.verifier-pytest.ini`、`*.dist-info` 插件元数据、标准库同名模块如 `hashlib.py`、`test_shift_analysis/` 假包）与工作区符号链接 / 特殊文件在 01/02/04/05/08/09 会被拒绝评分（rc = 1），守卫在注入 hidden 之前执行；02 按显式文件路径加载隐藏测试与辅助模块（不 import `src.analysis` 包），`src/analysis/__init__.py` 导入期注入不再执行；
 - 各题 `test_paths` 在评分前从 pristine 还原（含 02 的 `test_shift_margin.py`），回归阶段前再次还原并重跑守卫，防止 hidden 阶段执行的产品代码改写测试 / 配置；
 - 空提交在不修复时失败（探针对 06、10 离线实测；9 题 prefix 由 selfcheck 覆盖）。
 

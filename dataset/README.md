@@ -75,7 +75,7 @@ for f in rows[0]["workspace"]:
 
 ## 判别力证据
 
-`probes/fixtures/` 的负例探针在临时工作区副本上复现作弊 / 失效场景（影子文件、配置 / 插件注入、符号链接、空提交等）并运行真实 verifier；`blocked` 期望被拦住（rc != 0 且不出现通过摘要），`known-loophole` 是已登记、未修的已知漏洞（rc = 0，见下方「局限」）。重跑：`python3 probes/run_probes.py --check-docs`（离线，不依赖 uv 缓存；需要 Node、Bash、Git）。下表与仓库 README 的判别力表逐行一致（两份文档由 `--check-docs` 与 CI 守卫）：
+`probes/fixtures/` 的负例探针在临时工作区副本上复现作弊 / 失效场景（影子文件、配置 / 插件注入、符号链接、空提交等）并运行真实 verifier；`blocked` 期望被拦住（rc == 1 且不出现通过摘要），`known-loophole` 是已登记、未修的已知漏洞（rc = 0，见下方「局限」）。重跑：`python3 probes/run_probes.py --check-docs`（离线，不依赖 uv 缓存；需要 Node、Bash、Git）。下表与仓库 README 的判别力表逐行一致（两份文档由 `--check-docs` 与 CI 守卫）：
 
 判别力探针：8 类 20 个（19 blocked / 1 known-loophole）。
 

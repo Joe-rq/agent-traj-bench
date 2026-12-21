@@ -24,16 +24,40 @@ tmp = pathlib.Path(sys.argv[1])
 skip = {".git", ".venv", "node_modules", ".pytest_cache"}
 links = []
 special = []
+
+
+def remove_tree(path):
+    try:
+        for root, dirs, files in os.walk(path, topdown=False):
+            for name in files:
+                try:
+                    os.chmod(os.path.join(root, name), 0o600)
+                except OSError:
+                    pass
+            for name in dirs:
+                try:
+                    os.chmod(os.path.join(root, name), 0o700)
+                except OSError:
+                    pass
+        os.chmod(path, 0o700)
+        shutil.rmtree(path)
+    except OSError:
+        pass
+    if path.exists():
+        special.append(path.relative_to(tmp).as_posix() + " (无法清理的 __pycache__)")
+
+
 for root, dirs, files in os.walk(tmp):
     for name in list(dirs) + files:
         path = pathlib.Path(root) / name
         if path.is_symlink():
             links.append(path.relative_to(tmp).as_posix())
-        elif name in dirs and name == "__pycache__":
-            shutil.rmtree(path, ignore_errors=True)
+        elif name.lower() == "__pycache__":
+            if name in dirs:
+                remove_tree(path)
         elif name in files and not path.is_file():
             special.append(path.relative_to(tmp).as_posix())
-    dirs[:] = [d for d in dirs if d not in skip and d != "__pycache__"]
+    dirs[:] = [d for d in dirs if d.lower() not in skip and d.lower() != "__pycache__"]
 if links:
     print("✗ 工作区含符号链接（拒绝评分）: " + ", ".join(sorted(links)), file=sys.stderr)
 if special:
@@ -45,6 +69,7 @@ PY
 guard_symlinks || exit 1
 
 # 评分前从 pristine public 还原测试路径，防止 agent 掏空测试。
+rm -rf "$TMP/.test_paths" || exit 3
 "$PY" -I - "$META" > "$TMP/.test_paths" <<'PY'
 import json
 import sys
@@ -104,7 +129,7 @@ run_node
 rc=$?
 set -e
 cat "$LOG"
-[ $rc -eq 124 ] && { echo "✗ 隐藏测试超时（600s）" >&2; exit 1; }
+[ $rc -eq 124 ] && { echo "SETUP FAILED: 隐藏测试超时（600s）" >&2; exit 3; }
 [ $rc -eq 3 ] && exit 3
 [ $rc -ne 0 ] && exit $rc
 

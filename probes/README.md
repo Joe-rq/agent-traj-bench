@@ -90,7 +90,7 @@ python3 probes/run_probes.py --check-docs   # 复跑 + 校验 README / dataset/R
      `pytest.main(...)`。stdlib 与 site-packages 永远先于工作区文件被找到；
      01 追加 `$TMP/src`，04/05/08/09 追加 `$TMP/backend` 并显式 `-p pytest_asyncio.plugin`
      加载可信插件（`-o asyncio_mode=auto`）。
-   - `-c` 指向 verifier 在 `$TMP` 之外 `mktemp -d` 新建的空 `pytest.ini`，配合
+   - runner 设 `sys.pycache_prefix` 到工作区外唯一路径，不读工作区字节码缓存；`-c` 指向 verifier 在 `$TMP` 之外 `mktemp -d` 新建的空 `pytest.ini`，配合
      `--rootdir="$TMP"`（01）或 `--rootdir="$TMP/backend"`（04–09）与 `--confcutdir=tests`，
      `-o addopts=""`；hidden 与 regression **各自新建独立配置**（hidden 阶段代码不能改写回归配置）。
    - **阶段隔离**：hidden 阶段结束后、regression 阶段前，重新 `guard_symlinks`（含清 pycache /
@@ -143,7 +143,7 @@ python3 probes/run_probes.py --check-docs   # 复跑 + 校验 README / dataset/R
   探针 `t06-component-exit`（verdict = `known-loophole`，实测 rc=0），写入 README 的
   Known limitations。
 - 三题的 `run_node` 用 `"$PY" -I -` 启动 `node run_hidden.mjs`（Python `subprocess` + 独立进程组，
-  600s 超时后 `killpg(SIGKILL)`，rc=124 映射 exit 1），不依赖系统 `timeout`。
+  600s 超时后 `killpg(SIGKILL)`，rc=124 映射 exit 3 / SETUP FAILED），不依赖系统 `timeout`。
 - 同一类同进程边界在 Python 任务也存在：可被导入的产品模块可以打印伪造摘要并 `os._exit(0)`。
   它需要 uv 依赖（CI 不跑），不单列探针，与 06 合并记入 Known limitations。
 

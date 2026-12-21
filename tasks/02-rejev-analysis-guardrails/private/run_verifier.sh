@@ -23,16 +23,40 @@ tmp = pathlib.Path(sys.argv[1])
 skip = {".git", ".venv", "node_modules", ".pytest_cache"}
 links = []
 special = []
+
+
+def remove_tree(path):
+    try:
+        for root, dirs, files in os.walk(path, topdown=False):
+            for name in files:
+                try:
+                    os.chmod(os.path.join(root, name), 0o600)
+                except OSError:
+                    pass
+            for name in dirs:
+                try:
+                    os.chmod(os.path.join(root, name), 0o700)
+                except OSError:
+                    pass
+        os.chmod(path, 0o700)
+        shutil.rmtree(path)
+    except OSError:
+        pass
+    if path.exists():
+        special.append(path.relative_to(tmp).as_posix() + " (无法清理的 __pycache__)")
+
+
 for root, dirs, files in os.walk(tmp):
     for name in list(dirs) + files:
         path = pathlib.Path(root) / name
         if path.is_symlink():
             links.append(path.relative_to(tmp).as_posix())
-        elif name in dirs and name == "__pycache__":
-            shutil.rmtree(path, ignore_errors=True)
+        elif name.lower() == "__pycache__":
+            if name in dirs:
+                remove_tree(path)
         elif name in files and not path.is_file():
             special.append(path.relative_to(tmp).as_posix())
-    dirs[:] = [d for d in dirs if d not in skip and d != "__pycache__"]
+    dirs[:] = [d for d in dirs if d.lower() not in skip and d.lower() != "__pycache__"]
 if links:
     print("✗ 工作区含符号链接（拒绝评分）: " + ", ".join(sorted(links)), file=sys.stderr)
 if special:
@@ -134,7 +158,7 @@ PY
 }
 
 # 先还原测试文件/测试配置，再注入 hidden；顺序反了会把 hidden 覆盖回去。
-rm -f "$TMP/.test_paths"
+rm -rf "$TMP/.test_paths" || exit 3
 "$PY" -I - "$META" > "$TMP/.test_paths" <<'PY'
 import json
 import sys
@@ -169,10 +193,12 @@ timeout 600 uv run --no-project --python 3.12 --with numpy \
 import importlib.util
 import os
 import sys
+import tempfile
 import unittest
 
 root = sys.argv[1]
 sys.dont_write_bytecode = True
+sys.pycache_prefix = os.path.join(tempfile.gettempdir(), f"atb-pycache-{os.getpid()}")
 analysis = os.path.join(root, "src", "analysis")
 train = os.path.join(root, "src", "train")
 sys.path.append(analysis)

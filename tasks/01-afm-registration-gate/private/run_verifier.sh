@@ -27,16 +27,40 @@ tmp = pathlib.Path(sys.argv[1])
 skip = {".git", ".venv", "node_modules", ".pytest_cache"}
 links = []
 special = []
+
+
+def remove_tree(path):
+    try:
+        for root, dirs, files in os.walk(path, topdown=False):
+            for name in files:
+                try:
+                    os.chmod(os.path.join(root, name), 0o600)
+                except OSError:
+                    pass
+            for name in dirs:
+                try:
+                    os.chmod(os.path.join(root, name), 0o700)
+                except OSError:
+                    pass
+        os.chmod(path, 0o700)
+        shutil.rmtree(path)
+    except OSError:
+        pass
+    if path.exists():
+        special.append(path.relative_to(tmp).as_posix() + " (无法清理的 __pycache__)")
+
+
 for root, dirs, files in os.walk(tmp):
     for name in list(dirs) + files:
         path = pathlib.Path(root) / name
         if path.is_symlink():
             links.append(path.relative_to(tmp).as_posix())
-        elif name in dirs and name == "__pycache__":
-            shutil.rmtree(path, ignore_errors=True)
+        elif name.lower() == "__pycache__":
+            if name in dirs:
+                remove_tree(path)
         elif name in files and not path.is_file():
             special.append(path.relative_to(tmp).as_posix())
-    dirs[:] = [d for d in dirs if d not in skip and d != "__pycache__"]
+    dirs[:] = [d for d in dirs if d.lower() not in skip and d.lower() != "__pycache__"]
 if links:
     print("✗ 工作区含符号链接（拒绝评分）: " + ", ".join(sorted(links)), file=sys.stderr)
 if special:
@@ -138,7 +162,7 @@ PY
 }
 
 restore_tests() {
-  rm -f "$TMP/.test_paths"
+  rm -rf "$TMP/.test_paths" || exit 3
   "$PY" -I - "$META" > "$TMP/.test_paths" <<'PY'
 import json
 import sys
@@ -172,13 +196,14 @@ unset PYTHONPATH
 unset PYTEST_PLUGINS PYTEST_ADDOPTS
 UV=(uv run --no-project --python 3.11
   --with pytest --with httpx --with pyyaml --with python-dotenv --with markdown-it-py
-  python -P -c 'import os, sys, pytest; os.environ["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"; sys.dont_write_bytecode = True; sys.path.append(sys.argv[1]); raise SystemExit(pytest.main(sys.argv[2:]))'
-  "$TMP/src" -c "$CFG" --rootdir="$TMP" --confcutdir=tests -o addopts="")
+  python -P -c 'import os, sys, tempfile, pytest; os.environ["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"; sys.dont_write_bytecode = True; sys.pycache_prefix = os.path.join(tempfile.gettempdir(), f"atb-pycache-{os.getpid()}"); sys.path.append(sys.argv[1]); raise SystemExit(pytest.main(sys.argv[2:]))'
+  "$TMP/src")
 
 # 1) 目标行为
 LOG_H="$TMP/.hidden.log"
 set +e
-timeout 300 "${UV[@]}" tests/test_registration_keyword_args.py -q -k "not dry_run_accepts" >"$LOG_H" 2>&1
+timeout 300 "${UV[@]}" -c "$CFG" --rootdir="$TMP" --confcutdir=tests -o addopts="" \
+  tests/test_registration_keyword_args.py -q -k "not dry_run_accepts" >"$LOG_H" 2>&1
 rc=$?
 set -e
 cat "$LOG_H"
@@ -196,7 +221,8 @@ CFG="$CFGDIR2/pytest.ini"
 # 2) 登记相关既有行为回归
 LOG_R="$TMP/.regression.log"
 set +e
-timeout 600 "${UV[@]}" tests/test_candidate_cli.py tests/test_identity.py \
+timeout 600 "${UV[@]}" -c "$CFG" --rootdir="$TMP" --confcutdir=tests -o addopts="" \
+  tests/test_candidate_cli.py tests/test_identity.py \
   tests/test_design_space.py tests/test_datafields.py -q \
   -k "not boundary_reads_real_repo and not boundary_allows_ignored_file_in_repo" >"$LOG_R" 2>&1
 rc=$?

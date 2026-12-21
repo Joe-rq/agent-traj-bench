@@ -5,7 +5,7 @@
 目录，按 attack 施加改动（write / delete / insert_after），再调用真实的
 tasks/<task>/private/run_verifier.sh，校验退出码与输出：
 
-- verdict = blocked：攻击必须被拦住，期望 rc != 0，且不出现通过摘要；
+- verdict = blocked：攻击必须被拦住，期望 rc == 1，且不出现通过摘要；
 - verdict = known-loophole：已登记的已知漏洞，期望 rc == 0 且输出出现指定摘要。
 
 全部探针都不依赖网络或 uv 缓存：影子文件 / 配置注入类攻击在 verifier 的
@@ -50,7 +50,7 @@ ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 TASK_RE = re.compile(r"^\d{2}-[a-z0-9-]+$")
 ENV_DROP_PREFIXES = ("PYTHON", "PYTEST", "UV_")
 ENV_DROP_NAMES = {"NODE_OPTIONS", "NODE_PATH"}
-TIMEOUT_SECONDS = 660
+TIMEOUT_SECONDS = 1500
 
 
 class FixtureError(ValueError):
@@ -263,6 +263,8 @@ def check_expectation(probe, rc, output):
   else:
     if rc != 1:
       problems.append(f"期望被拦住 rc=1，实际 rc={rc}")
+    if "SETUP FAILED" in output or "隐藏测试超时" in output:
+      problems.append("环境 / 超时失败不能算作被拦住")
     has_marker = any(line.strip().startswith("✗ ") for line in output.splitlines())
     if not probe["expect"].get("outputContains") and not has_marker:
       problems.append("输出没有拒绝标记（✗ 行或 outputContains）")
@@ -320,6 +322,8 @@ def run_probe(probe):
       proc.communicate()
       raise FixtureError(f"{probe['id']}: 超时（{TIMEOUT_SECONDS}s）") from None
     rc = proc.returncode
+    if rc < 0:
+      raise FixtureError(f"{probe['id']}: verifier 被信号终止（rc={rc}）")
     if rc == 3:
       raise FixtureError(f"{probe['id']}: verifier 退出码 3（环境/依赖准备失败）")
     return {
