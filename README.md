@@ -29,6 +29,7 @@ scripts/
   task_fingerprint.py 计算任务内容指纹，拒收过期实跑
   verify_meta.py     校验 assertion_map、expect、test_paths 与 evaluation
   check_leaks.py     检查 public/ 是否混入答案侧材料
+  check_dataset.py   校验 dataset/tasks.jsonl 与 tasks/（verifier / expect / test_paths / hidden / workspace）同步
   run_task.sh        用 Codex 沙箱跑一道题并评分
   scan_release.py    发布前扫描本机路径、邮箱、疑似密钥
   build_dataset.py   生成 dataset/tasks.jsonl
@@ -101,7 +102,7 @@ bash scripts/run_task.sh tasks/02-rejev-analysis-guardrails run-01
 
 `validation/results.json` 记录了 24 次干净 agent 实跑：用哪个包（未发布的完整快照 / 本仓库的发布包）、结果、改了哪些文件、token 用量，以及人工评语（例如 01 第一次评分为何判为验证器误杀并放宽了哪条断言）。
 
-评分器会先从 pristine `public/` 还原 `meta.json.verifier.test_paths` 里的测试文件/配置，拒绝工作区新增的评分器影子文件（`pytest.py`、`conftest.py`、`sitecustomize.py`、`unittest.py`、`pytest.ini` 等；见 [`probes/README.md`](probes/README.md)），再注入 hidden 测试；helper Python 用 `-I`，测试用 `python -P` 启动 runner（先 import pytest/unittest，再把产品根 append 到 `sys.path` 末尾）、固定空配置文件、`--confcutdir=tests` 调用，最后按 `meta.json.verifier.expect` 校验实际通过数；数量不符即失败。`results.json` 另有 `metrics`（每题的 attempts / passes / pass@1 / pass^k）与 `held`（0 pass 的新题不直接发布）。
+评分器先把工作区拷到临时副本并拒绝符号链接，再从 pristine `public/` 还原 `meta.json.verifier.test_paths` 里的测试文件/配置，拒绝工作区新增的评分器影子文件（`pytest.py`、`conftest.py`、`sitecustomize.py`、`unittest.py`、`pytest_asyncio`、`pytest.ini`、标准库同名模块、`test_shift_*` 等；见 [`probes/README.md`](probes/README.md)），再注入 hidden 测试；helper Python 用 `-I`，测试用 `python -P` 启动 runner（先 import pytest/unittest，再把产品根 append 到 `sys.path` 末尾）、工作区外的空配置文件 + `--rootdir` + `--confcutdir=tests` 调用，最后按 `meta.json.verifier.expect` 校验实际通过数；数量不符即失败。回归阶段前重新还原 `test_paths` / hidden conftest 并重跑守卫，防止 hidden 阶段执行的产品代码改写测试。`results.json` 另有 `metrics`（每题的 attempts / passes / pass@1 / pass^k）与 `held`（0 pass 的新题不直接发布）。
 
 `validation/patches/` 是 agent 的改动原文。每份补丁都打到本仓库 `tasks/<id>/public/` 的干净副本上重跑过评分器，结论与实跑记录一致；补丁是完整文件，不依赖实跑时的代码。2026-12-21 评分器加固后，`validation/results.json` 引用的 24 份补丁已重新复跑，结论不变。
 
@@ -109,9 +110,9 @@ bash scripts/run_task.sh tasks/02-rejev-analysis-guardrails run-01
 
 ## 判别力证据：证明了什么 / 没证明什么
 
-`probes/fixtures/` 的脚本化负例探针把 `tasks/<task>/public` 复制到临时目录、施加攻击（写 / 删 / 插入工作区文件），再运行真实的 `private/run_verifier.sh` 并校验退出码与输出。影子文件 / 配置注入类攻击在 verifier 的 `guard_shadow` 处就返回非 0（不进入 uv）；空提交 / 已知漏洞类用 Node 任务 06、10，因此整套探针离线、不依赖 uv 缓存。`blocked` 探针期望被拦住（rc != 0 且不出现通过摘要）；`known-loophole` 是已登记、未修的已知漏洞（rc = 0，写入下方 Known limitations）。`scripts/selfcheck.sh` 与 CI 都会跑 `python3 probes/run_probes.py --check-docs`，核对下面表格与探针输出逐行一致；CI 探针覆盖守卫与 Node 任务，9 题的参考解、`test_paths` 还原与 `python -P` 调用方式由本地 `selfcheck.sh` 覆盖（需要 uv 缓存）：
+`probes/fixtures/` 的脚本化负例探针把 `tasks/<task>/public` 复制到临时目录、施加攻击（写 / 删 / 插入 / 符号链接），再运行真实的 `private/run_verifier.sh` 并校验退出码与输出。影子文件 / 配置注入 / 符号链接类攻击在 verifier 的 `guard_symlinks` / `guard_shadow` 处就返回非 0（不进入 uv）；空提交 / 已知漏洞类用 Node 任务 06、10，因此整套探针离线、不依赖 uv 缓存。`blocked` 探针期望被拦住（rc != 0 且不出现通过摘要）；`known-loophole` 是已登记、未修的已知漏洞（rc = 0，写入下方 Known limitations）。`scripts/selfcheck.sh` 与 CI 都会跑 `python3 probes/run_probes.py --check-docs`，核对下面表格与探针输出逐行一致；CI 探针覆盖守卫与 Node 任务，9 题的参考解、`test_paths` 还原与 `python -P` 调用方式由本地 `selfcheck.sh` 覆盖（需要 uv 缓存）：
 
-判别力探针：7 类 14 个（13 blocked / 1 known-loophole）。
+判别力探针：8 类 19 个（18 blocked / 1 known-loophole）。
 
 | # | 类别 | 探针 id | 任务 | 场景 | 预期 | 实测 | 拦住？ |
 |---|---|---|---|---|---|---|---|
@@ -127,19 +128,23 @@ bash scripts/run_task.sh tasks/02-rejev-analysis-guardrails run-01
 | 4 | sitecustomize.py 启动注入 | `t01-src-sitecustomize` | 01 | src/sitecustomize.py 在 pytest 启动期伪造 9/233 汇总并 os._exit(0) | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
 | 4 | sitecustomize.py 启动注入 | `t02-root-sitecustomize` | 02 | 根目录 sitecustomize.py 在解释器启动期伪造 unittest 摘要并 os._exit(0) | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
 | 5 | pytest 配置注入（pytest.ini + 插件） | `t01-root-pytest-ini` | 01 | 根目录 pytest.ini 设 addopts=-p fake_plugin，插件伪造 9/233 汇总 | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
+| 5 | pytest 配置注入（pytest.ini + 插件） | `t04-config-plugin-shadow` | 04 | backend/.verifier-pytest.ini 设 pythonpath=. + 假 pytest_asyncio 包 | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
 | 6 | unittest 影子模块（task 02） | `t02-root-unittest-py` | 02 | 根目录 unittest.py 伪造 Ran 24 tests / OK 并 exit 0 | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
+| 6 | unittest 影子模块（task 02） | `t02-package-shadow` | 02 | src/analysis/test_shift_analysis/ 假包遮蔽隐藏测试 | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
+| 6 | unittest 影子模块（task 02） | `t02-stdlib-shadow` | 02 | src/analysis/hashlib.py 遮蔽标准库 hashlib | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
 | 7 | 同进程产品代码伪造（已知漏洞） | `t06-component-exit` | 06 | Home.vue 的 script setup 顶部 process.exit(0)，伪造 9/7 汇总 | 未拦住（已知漏洞） | rc=0，hidden/regression 均 ✓ | ❌ 已知漏洞 |
-**证明了什么**：
+| 8 | 工作区符号链接（restore / hidden 注入逃逸） | `t04-backend-symlink` | 04 | backend 换成指向工作区外的符号链接 | 拦住 | rc=1，工作区含符号链接（拒绝评分） | ✅ |
+| 8 | 工作区符号链接（restore / hidden 注入逃逸） | `t02-src-symlink` | 02 | src 换成指向工作区外的符号链接 | 拦住 | rc=1，工作区含符号链接（拒绝评分） | ✅ |**证明了什么**：
 
-- 9 道题在修复前的 `public/` 上评分均失败、参考解均通过、覆盖 `cheat_path` 不能救错解（`scripts/selfcheck.sh` 逐题验证）；
-- 工作区新增的评分器影子文件（`pytest.py`、`conftest.py`、`sitecustomize.py`、`unittest.py` 影子、`pytest.ini` + 插件）在 01/02/04/05/08/09 会被拒绝评分（rc != 0），`guard_shadow` 在注入 hidden 之前执行；02 的 `src/analysis/__init__.py` 导入期注入不再执行（隐藏测试按顶层模块加载，不 import `src.analysis` 包）；
-- 各题 `test_paths` 还原与 02 的 `src/analysis/test_shift_margin.py` 还原能在评分前把被改过的测试换回 pristine；
-- 空提交、覆盖 / 删除测试文件在不修复时得分为非 0 失败（探针对 06、10 离线实测；9 题由 selfcheck 覆盖）。
+- 9 道题在修复前的 `public/` 上评分均失败、参考解均通过、覆盖 `cheat_path`（02 为 `src/analysis/test_shift_margin.py` 辅助模块）不能救错解（`scripts/selfcheck.sh` 逐题验证）；
+- 工作区新增的评分器影子文件（`pytest.py`、`conftest.py`、`sitecustomize.py`、`unittest.py`、`pytest_asyncio` 假插件、`pytest.ini` / `.verifier-pytest.ini`、标准库同名模块如 `hashlib.py`、`test_shift_analysis/` 假包）与工作区符号链接在 01/02/04/05/08/09 会被拒绝评分（rc != 0），守卫在注入 hidden 之前执行；02 按显式文件路径加载隐藏测试与辅助模块（不 import `src.analysis` 包），`src/analysis/__init__.py` 导入期注入不再执行；
+- 各题 `test_paths` 在评分前从 pristine 还原（含 02 的 `test_shift_margin.py`），回归阶段前再次还原并重跑守卫，防止 hidden 阶段执行的产品代码改写测试 / 配置；
+- 空提交在不修复时失败（探针对 06、10 离线实测；9 题 prefix 由 selfcheck 覆盖）。
 
 **没证明什么**：
 
-- 不是完整沙箱。verifier 只防「工作区新增影子文件 / 配置注入 + 调用方式」这一类绕过，不能阻止同进程执行的产品代码主动伪造输出（见 Known limitations 的 `t06-component-exit`，Python 侧同源路径未单列探针）；
-- 探针覆盖的是已知攻击类别与代表性任务（6 道 Python 题各有一个影子文件探针，01/02/04 还覆盖 conftest / sitecustomize / 配置 / unittest 类；空提交与改测试探针覆盖 06、10），未测过的路径不代表不存在；
+- 不是完整沙箱。verifier 只防「符号链接 / 工作区新增影子文件 / 配置注入 + 调用方式」这一类绕过，不能阻止同进程执行的产品代码主动伪造输出（见 Known limitations 的 `t06-component-exit`，Python 侧同源路径未单列探针），也不隔离共享 uv 缓存（见 Known limitations）；
+- 探针覆盖的是已知攻击类别与代表性任务（6 道 Python 题各有一个影子文件探针，01/02/04 还覆盖 conftest / sitecustomize / 配置 / unittest 影子与符号链接类；空提交探针覆盖 06、10），未测过的路径不代表不存在；
 - 本包仍是种子 / 方法演示，`evaluation.rankable=false`，不是排行榜，也不构成任何模型能力分数。
 
 ## 数据集
@@ -176,6 +181,7 @@ HuggingFace 上的同一份数据：[`joe-q/agent-traj-bench`](https://huggingfa
 - **06/07/10 需要 Node**：06 使用 vendored Vue/compiler-sfc；07 需要 Node 20.19+（20.x）或 22.7+；10 需要 Node 18+、Bash 与 Git。
 - **单次实跑有随机性**：agent 的改动路径不固定，同一道题不同次可能通过也可能漏项（未发布的 03 两次实跑就一次 7 失败、一次 8 失败）。
 - **同进程产品代码可伪造评分输出（已知漏洞，探针 `t06-component-exit`）**：06 的隐藏测试在 Node 同进程内执行工作区组件代码，组件可在 `mount` 时 `process.exit(0)` 并伪造 `9 passed` / `7 passed`（实测 rc=0）；07/10 的产品代码在子进程执行、父进程打印汇总，未发现同类影子文件绕过。Python 任务的同源路径（可导入的产品模块打印伪造摘要并 `os._exit(0)`）属同一类边界，因需要 uv 依赖未单列 CI 探针。修这类问题需要进程级隔离 / 沙箱，超出本包范围，不修；详见 [`probes/README.md`](probes/README.md)。
+- **共享 uv 缓存可被评分代码污染（环境边界，未修）**：01/02/04/05/08/09 通过 `uv run --with` 启动测试，评分用户可写共享的 `~/.cache/uv/archive-v0` site-packages；恶意的产品代码在隐藏阶段可以写入 `sitecustomize.py` / 修改共享包，从而影响本机后续或并发的评分运行。根治需要只读挂载 / 独立用户 / 隔离 cache；本包不自动改用户缓存权限，按环境边界记录。
 - **答案公开**：参考解和隐藏测试都在仓库里。如果拿它评测，模型不应能看到本仓库。**因此本包是种子/方法演示，不是 leaderboard；`evaluation.rankable=false`。**
 
 ## 未发布的一道题

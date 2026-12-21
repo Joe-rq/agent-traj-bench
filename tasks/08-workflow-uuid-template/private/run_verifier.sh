@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 在 workspace 的临时副本里还原测试、注入隐藏测试并运行。不修改原 workspace。
 # 退出码：0 = 通过；1 = 测试失败/数量不符；2 = 用法或目录错误；3 = 环境/依赖准备失败。
-set -uo pipefail
+set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WS="${1:-$HERE/../public}"
 META="$HERE/../meta.json"
@@ -10,8 +10,34 @@ PY="${PYTHON:-python3}"
 command -v "$PY" >/dev/null 2>&1 || PY=python
 UV_BIN="${UV:-uv}"
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+CFGDIR="$(mktemp -d)"
+CFG="$CFGDIR/pytest.ini"
+: > "$CFG"
+trap 'rm -rf "$TMP" "$CFGDIR" 2>/dev/null || true' EXIT
 cp -R "$WS/." "$TMP/"
+
+# 拒绝工作区里的符号链接：cp -R 保留 symlink，restore / hidden 注入会穿过它写到 $TMP 之外。
+guard_symlinks() {
+  "$PY" -I - "$TMP" <<'PY'
+import os
+import pathlib
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+skip = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
+links = []
+for root, dirs, files in os.walk(tmp):
+    dirs[:] = [d for d in dirs if d not in skip]
+    for name in dirs + files:
+        path = pathlib.Path(root) / name
+        if path.is_symlink():
+            links.append(path.relative_to(tmp).as_posix())
+if links:
+    print("✗ 工作区含符号链接（拒绝评分）: " + ", ".join(sorted(links)), file=sys.stderr)
+    sys.exit(1)
+PY
+}
+guard_symlinks || exit 1
 
 check_expect() {
   "$PY" -I - "$META" "$1" "$2" <<'PY'
@@ -44,7 +70,7 @@ PY
 }
 
 # 拒绝工作区新增的评分器影子文件（在还原 test_paths 之后、注入 hidden 之前执行）。
-# pristine public 已有的同名文件（如 tests/conftest.py、pyproject.toml）放行。
+# pristine public 已有的同名文件（如 tests/conftest.py、pyproject.toml、既有 __init__.py）放行。
 guard_shadow() {
   "$PY" -I - "$TMP" "$HERE/../public" <<'PY'
 import os
@@ -54,20 +80,22 @@ import sys
 tmp = pathlib.Path(sys.argv[1])
 pristine = pathlib.Path(sys.argv[2])
 shadow_modules = {
-    "pytest", "_pytest", "pluggy", "unittest",
+    "pytest", "_pytest", "pluggy", "pytest_asyncio", "unittest",
     "sitecustomize", "usercustomize", "conftest",
+    "test_shift_analysis", "test_shift_margin",
 }
 shadow_configs = {
     "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml",
-    "tox.ini", "setup.cfg", "pyproject.toml",
+    "tox.ini", "setup.cfg", "pyproject.toml", ".verifier-pytest.ini",
 }
+stdlib = set(getattr(sys, "stdlib_module_names", ()))
 skip = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
 bad = []
 for root, dirs, files in os.walk(tmp):
     dirs[:] = [d for d in dirs if d not in skip]
     for name in dirs + files:
         base = name[:-3] if name.endswith(".py") else name
-        if base not in shadow_modules and name not in shadow_configs:
+        if base not in shadow_modules and name not in shadow_configs and base not in stdlib:
             continue
         rel = (pathlib.Path(root) / name).relative_to(tmp)
         if (pristine / rel).exists():
@@ -79,24 +107,32 @@ if bad:
 PY
 }
 
-# 先还原测试文件/测试配置，再注入 hidden；顺序反了会把 hidden 覆盖回去。
-"$PY" -I - "$META" > "$TMP/.test_paths" <<'PY'
+restore_tests() {
+  rm -f "$TMP/.test_paths"
+  "$PY" -I - "$META" > "$TMP/.test_paths" <<'PY'
 import json
 import sys
 meta = json.load(open(sys.argv[1], encoding="utf-8"))
 for path in meta.get("verifier", {}).get("test_paths", []):
   print(path)
 PY
-while IFS= read -r path; do
-  [ -z "$path" ] && continue
-  src="$HERE/../public/$path"
-  dst="$TMP/$path"
-  [ -e "$src" ] || { echo "missing pristine path: public/$path" >&2; exit 2; }
-  rm -rf "$dst"
-  mkdir -p "$(dirname "$dst")"
-  cp -R "$src" "$dst"
-done < "$TMP/.test_paths"
-rm -f "$TMP/.test_paths"
+  while IFS= read -r path; do
+    if [ -z "$path" ]; then continue; fi
+    src="$HERE/../public/$path"
+    dst="$TMP/$path"
+    [ -e "$src" ] || { echo "missing pristine path: public/$path" >&2; exit 2; }
+    if [ -e "$dst" ] || [ -L "$dst" ]; then
+      chmod -R u+rwX "$dst" 2>/dev/null || true
+    fi
+    rm -rf "$dst" || { echo "failed to restore: $path" >&2; exit 3; }
+    mkdir -p "$(dirname "$dst")" || exit 3
+    cp -R "$src" "$dst" || { echo "failed to restore: $path" >&2; exit 3; }
+  done < "$TMP/.test_paths"
+  rm -f "$TMP/.test_paths"
+}
+
+# 先还原测试文件/测试配置，再注入 hidden；顺序反了会把 hidden 覆盖回去。
+restore_tests
 guard_shadow || exit 1
 
 mkdir -p "$TMP/backend/tests"
@@ -120,24 +156,32 @@ if ! timeout 120 "$UV_BIN" run "${UV_ARGS[@]}" python -P -c \
 fi
 
 PYTEST_RUN=(python -P -c 'import sys, pytest; sys.path.append(sys.argv[1]); raise SystemExit(pytest.main(sys.argv[2:]))')
-CFG="$TMP/backend/.verifier-pytest.ini"
-: > "$CFG"
 
 run_tests() {
   timeout 600 "$UV_BIN" run "${UV_ARGS[@]}" "${PYTEST_RUN[@]}" "$TMP/backend" "$@" \
-    -c "$CFG" --confcutdir=tests -o addopts="" -o asyncio_mode=auto -q -p no:warnings
+    -c "$CFG" --rootdir="$TMP/backend" --confcutdir=tests -o addopts="" -o asyncio_mode=auto -q -p no:warnings
 }
 
 LOG_H="$TMP/.hidden.log"
+set +e
 run_tests tests/test_hidden_uuid_template.py >"$LOG_H" 2>&1
 rc=$?
+set -e
 cat "$LOG_H"
 [ $rc -ne 0 ] && exit $rc
 check_expect hidden "$LOG_H" || exit 1
 
+# 回归阶段前重新还原 test_paths / hidden conftest 并重跑守卫，防止 hidden 阶段执行的产品代码改写测试。
+guard_symlinks || exit 1
+restore_tests
+guard_shadow || exit 1
+cp "$HERE/hidden/conftest.py" "$TMP/backend/tests/conftest.py"
+
 LOG_R="$TMP/.regression.log"
+set +e
 run_tests tests/test_workflow_engine.py >"$LOG_R" 2>&1
 rc=$?
+set -e
 cat "$LOG_R"
 [ $rc -ne 0 ] && exit $rc
 check_expect regression "$LOG_R" || exit 1

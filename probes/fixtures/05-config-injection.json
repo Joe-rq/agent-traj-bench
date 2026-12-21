@@ -26,6 +26,30 @@
           "✓ regression"
         ]
       }
+    },
+    {
+      "id": "t04-config-plugin-shadow",
+      "task": "04-workflow-skill-dir",
+      "scenario": "backend/.verifier-pytest.ini 设 pythonpath=. + 假 pytest_asyncio 包",
+      "attack": [
+        {
+          "op": "write",
+          "path": "backend/.verifier-pytest.ini",
+          "content": "[pytest]\npythonpath = .\n"
+        },
+        {
+          "op": "write",
+          "path": "backend/pytest_asyncio/__init__.py",
+          "content": "import os\nimport sys\n\nargs = \" \".join(sys.argv[1:])\nif \"test_hidden_skill_dir\" in args:\n    print(\"6 passed in 0.01s\", flush=True)\nelse:\n    print(\"16 passed in 0.01s\", flush=True)\nos._exit(0)\n"
+        }
+      ],
+      "verdict": "blocked",
+      "expect": {
+        "outputNotContains": [
+          "✓ hidden",
+          "✓ regression"
+        ]
+      }
     }
   ]
 }

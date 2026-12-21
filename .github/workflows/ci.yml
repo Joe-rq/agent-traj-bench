@@ -33,5 +33,8 @@ jobs:
       - name: 判别力探针与文档同步
         run: python probes/run_probes.py --check-docs
 
+      - name: 数据集与任务同步
+        run: python scripts/check_dataset.py
+
       - name: 发布前扫描
         run: python scripts/scan_release.py

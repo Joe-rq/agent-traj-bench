@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 在 workspace 的临时副本里还原测试并运行 Node 隐藏测试。不修改原 workspace。
 # 退出码：0 = 通过；1 = 测试失败/数量不符；2 = 用法或目录错误；3 = 环境/编译准备失败。
-set -uo pipefail
+set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WS="${1:-$HERE/../public}"
 META="$HERE/../meta.json"
@@ -9,8 +9,31 @@ META="$HERE/../meta.json"
 PY="${PYTHON:-python3}"
 command -v "$PY" >/dev/null 2>&1 || PY=python
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP" 2>/dev/null || true' EXIT
 cp -R "$WS/." "$TMP/"
+
+# 拒绝工作区里的符号链接：cp -R 保留 symlink，restore / hidden 注入会穿过它写到 $TMP 之外。
+guard_symlinks() {
+  "$PY" -I - "$TMP" <<'PY'
+import os
+import pathlib
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+skip = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
+links = []
+for root, dirs, files in os.walk(tmp):
+    dirs[:] = [d for d in dirs if d not in skip]
+    for name in dirs + files:
+        path = pathlib.Path(root) / name
+        if path.is_symlink():
+            links.append(path.relative_to(tmp).as_posix())
+if links:
+    print("✗ 工作区含符号链接（拒绝评分）: " + ", ".join(sorted(links)), file=sys.stderr)
+    sys.exit(1)
+PY
+}
+guard_symlinks || exit 1
 
 # 评分前从 pristine public 还原测试路径，防止 agent 掏空测试。
 "$PY" -I - "$META" > "$TMP/.test_paths" <<'PY'
@@ -21,7 +44,7 @@ for path in meta.get("verifier", {}).get("test_paths", []):
   print(path)
 PY
 while IFS= read -r path; do
-  [ -z "$path" ] && continue
+  if [ -z "$path" ]; then continue; fi
   src="$HERE/../public/$path"
   dst="$TMP/$path"
   [ -e "$src" ] || { echo "missing pristine path: public/$path" >&2; exit 2; }
@@ -37,9 +60,19 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 
 LOG="$TMP/.node-tests.log"
-node "$HERE/hidden/run_hidden.mjs" "$TMP" >"$LOG" 2>&1
+run_node() {
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 600 node "$@"
+  else
+    node "$@"
+  fi
+}
+set +e
+run_node "$HERE/hidden/run_hidden.mjs" "$TMP" >"$LOG" 2>&1
 rc=$?
+set -e
 cat "$LOG"
+[ $rc -eq 124 ] && { echo "✗ 隐藏测试超时（600s）" >&2; exit 1; }
 [ $rc -eq 3 ] && exit 3
 [ $rc -ne 0 ] && exit $rc
 

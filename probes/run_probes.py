@@ -20,9 +20,11 @@ guard_shadow 处就返回非 0；空提交 / 已知漏洞探针只使用 Node、
 退出码: 0 全部符合预期；1 期望漂移或文档不一致；2 fixture / 用法 / 读取错误。
 """
 import json
+import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -41,10 +43,19 @@ ATTACK_KEYS = {
     "write": ("op", "path", "content"),
     "delete": ("op", "path"),
     "insert_after": ("op", "path", "marker", "content"),
+    "symlink": ("op", "path", "target"),
 }
 VERDICTS = ("blocked", "known-loophole")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-TIMEOUT_SECONDS = 180
+TASK_RE = re.compile(r"^\d{2}-[a-z0-9-]+$")
+ENV_DROP = {
+    "PYTHON",
+    "PYTHONPATH",
+    "PYTHONHOME",
+    "PYTEST_ADDOPTS",
+    "PYTEST_PLUGINS",
+}
+TIMEOUT_SECONDS = 660
 
 
 class FixtureError(ValueError):
@@ -67,6 +78,10 @@ def require_keys(obj, expected, where):
 
 def validate_relative_path(value, where):
   _require(isinstance(value, str) and value.strip(), f"{where}: path 必须是非空字符串")
+  _require(
+      all(ord(ch) >= 32 for ch in value),
+      f"{where}: path 不能含控制字符：{value!r}",
+  )
   pure = pathlib.PurePosixPath(value)
   _require(
       not pure.is_absolute() and ".." not in pure.parts and str(pure) not in ("", "."),
@@ -90,6 +105,11 @@ def validate_attack(attack, where):
       _require(
           isinstance(op["marker"], str) and op["marker"],
           f"{at}.marker 必须是非空字符串",
+      )
+    if kind == "symlink":
+      _require(
+          isinstance(op["target"], str) and op["target"],
+          f"{at}.target 必须是非空字符串",
       )
 
 
@@ -142,8 +162,15 @@ def validate_class_document(doc, filename):
     )
     where = f"{filename}:{probe['id']}"
     task = probe["task"]
-    _require(isinstance(task, str) and task.strip(), f"{where}: task 必须是非空字符串")
+    _require(
+        isinstance(task, str) and TASK_RE.match(task),
+        f"{where}: task 必须匹配 {TASK_RE.pattern}",
+    )
     task_dir = TASKS / task
+    _require(
+        task_dir.resolve().parent == TASKS.resolve(),
+        f"{where}: task 越出 tasks/：{task}",
+    )
     _require(
         (task_dir / "meta.json").is_file()
         and (task_dir / "private" / "run_verifier.sh").is_file(),
@@ -212,6 +239,9 @@ def apply_attack(tmp, attack, where):
       target.write_text(
           text.replace(op["marker"], op["marker"] + op["content"], 1), encoding="utf-8"
       )
+    elif kind == "symlink":
+      target.parent.mkdir(parents=True, exist_ok=True)
+      os.symlink(op["target"], target)
 
 
 def check_expectation(probe, rc, output):
@@ -233,13 +263,21 @@ def check_expectation(probe, rc, output):
 def run_probe(probe):
   tmp = pathlib.Path(tempfile.mkdtemp(prefix="atb-probe-"))
   try:
-    shutil.copytree(
-        TASKS / probe["task"] / "public", tmp, dirs_exist_ok=True, symlinks=True
-    )
-    apply_attack(tmp, probe["attack"], probe["id"])
-    verifier = TASKS / probe["task"] / "private" / "run_verifier.sh"
     try:
-      proc = subprocess.run(
+      shutil.copytree(
+          TASKS / probe["task"] / "public", tmp, dirs_exist_ok=True, symlinks=True
+      )
+      apply_attack(tmp, probe["attack"], probe["id"])
+    except (OSError, ValueError, UnicodeDecodeError) as exc:
+      raise FixtureError(f"{probe['id']}: 准备临时工作区失败：{exc}") from exc
+    verifier = TASKS / probe["task"] / "private" / "run_verifier.sh"
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in ENV_DROP and not key.startswith("UV_")
+    }
+    try:
+      proc = subprocess.Popen(
           ["bash", str(verifier), str(tmp)],
           cwd=str(ROOT),
           stdout=subprocess.PIPE,
@@ -247,15 +285,28 @@ def run_probe(probe):
           text=True,
           encoding="utf-8",
           errors="replace",
-          timeout=TIMEOUT_SECONDS,
+          env=env,
+          start_new_session=True,
       )
+    except OSError as exc:
+      raise FixtureError(f"{probe['id']}: 启动 verifier 失败：{exc}") from exc
+    try:
+      output, _ = proc.communicate(timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
-      return {"probe": probe, "rc": None, "output": "", "problem": f"超时（{TIMEOUT_SECONDS}s）"}
+      try:
+        os.killpg(proc.pid, signal.SIGKILL)
+      except ProcessLookupError:
+        pass
+      proc.communicate()
+      raise FixtureError(f"{probe['id']}: 超时（{TIMEOUT_SECONDS}s）") from None
+    rc = proc.returncode
+    if rc == 3:
+      raise FixtureError(f"{probe['id']}: verifier 退出码 3（环境/依赖准备失败）")
     return {
         "probe": probe,
-        "rc": proc.returncode,
-        "output": proc.stdout,
-        "problem": check_expectation(probe, proc.returncode, proc.stdout),
+        "rc": rc,
+        "output": output,
+        "problem": check_expectation(probe, rc, output),
     }
   finally:
     shutil.rmtree(tmp, ignore_errors=True)
@@ -320,15 +371,23 @@ def render_table(classes, results):
 def section_text(text, heading):
   lines = text.splitlines()
   start = None
+  in_fence = False
   for index, line in enumerate(lines):
-    if line.strip() == heading:
+    if line.strip().startswith("```"):
+      in_fence = not in_fence
+      continue
+    if not in_fence and line.strip() == heading:
       start = index
       break
   if start is None:
     return None
   end = len(lines)
+  in_fence = False
   for index in range(start + 1, len(lines)):
-    if lines[index].startswith("## "):
+    if lines[index].strip().startswith("```"):
+      in_fence = not in_fence
+      continue
+    if not in_fence and lines[index].startswith("## "):
       end = index
       break
   return "\n".join(lines[start:end])
@@ -347,8 +406,11 @@ def check_docs(block, classes):
       text = doc.read_text(encoding="utf-8").replace("\r\n", "\n")
     except OSError as exc:
       raise FixtureError(f"读不了 {doc}: {exc}") from exc
-    if block.strip() not in text:
-      problems.append(f"{doc.relative_to(ROOT)}: 判别力表与探针输出不一致")
+    occurrences = text.count(block.strip())
+    if occurrences != 1:
+      problems.append(
+          f"{doc.relative_to(ROOT)}: 判别力表应恰好出现 1 次，实际 {occurrences} 次"
+      )
     section = section_text(text, heading)
     if section is None:
       problems.append(f"{doc.relative_to(ROOT)}: 缺少章节 {heading}")

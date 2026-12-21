@@ -8,8 +8,34 @@ META="$HERE/../meta.json"
 PY="${PYTHON:-python3}"
 command -v "$PY" >/dev/null 2>&1 || PY=python
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+CFGDIR="$(mktemp -d)"
+CFG="$CFGDIR/pytest.ini"
+: > "$CFG"
+trap 'rm -rf "$TMP" "$CFGDIR" 2>/dev/null || true' EXIT
 cp -R "$WS/." "$TMP/"
+
+# 拒绝工作区里的符号链接：cp -R 保留 symlink，restore / hidden 注入会穿过它写到 $TMP 之外。
+guard_symlinks() {
+  "$PY" -I - "$TMP" <<'PY'
+import os
+import pathlib
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+skip = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
+links = []
+for root, dirs, files in os.walk(tmp):
+    dirs[:] = [d for d in dirs if d not in skip]
+    for name in dirs + files:
+        path = pathlib.Path(root) / name
+        if path.is_symlink():
+            links.append(path.relative_to(tmp).as_posix())
+if links:
+    print("✗ 工作区含符号链接（拒绝评分）: " + ", ".join(sorted(links)), file=sys.stderr)
+    sys.exit(1)
+PY
+}
+guard_symlinks || exit 1
 
 check_expect() {
   "$PY" -I - "$META" "$1" "$2" <<'PY'
@@ -53,7 +79,7 @@ PY
 }
 
 # 拒绝工作区新增的评分器影子文件（在还原 test_paths 之后、注入 hidden 之前执行）。
-# pristine public 已有的同名文件（如 tests/conftest.py、pyproject.toml）放行。
+# pristine public 已有的同名文件（如 tests/conftest.py、pyproject.toml、既有 __init__.py）放行。
 guard_shadow() {
   "$PY" -I - "$TMP" "$HERE/../public" <<'PY'
 import os
@@ -63,20 +89,22 @@ import sys
 tmp = pathlib.Path(sys.argv[1])
 pristine = pathlib.Path(sys.argv[2])
 shadow_modules = {
-    "pytest", "_pytest", "pluggy", "unittest",
+    "pytest", "_pytest", "pluggy", "pytest_asyncio", "unittest",
     "sitecustomize", "usercustomize", "conftest",
+    "test_shift_analysis", "test_shift_margin",
 }
 shadow_configs = {
     "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml",
-    "tox.ini", "setup.cfg", "pyproject.toml",
+    "tox.ini", "setup.cfg", "pyproject.toml", ".verifier-pytest.ini",
 }
+stdlib = set(getattr(sys, "stdlib_module_names", ()))
 skip = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
 bad = []
 for root, dirs, files in os.walk(tmp):
     dirs[:] = [d for d in dirs if d not in skip]
     for name in dirs + files:
         base = name[:-3] if name.endswith(".py") else name
-        if base not in shadow_modules and name not in shadow_configs:
+        if base not in shadow_modules and name not in shadow_configs and base not in stdlib:
             continue
         rel = (pathlib.Path(root) / name).relative_to(tmp)
         if (pristine / rel).exists():
@@ -88,36 +116,42 @@ if bad:
 PY
 }
 
-# 先还原测试文件/测试配置，再注入 hidden；顺序反了会把 hidden 覆盖回去。
-"$PY" -I - "$META" <<'PY' > "$TMP/.test_paths"
+restore_tests() {
+  rm -f "$TMP/.test_paths"
+  "$PY" -I - "$META" > "$TMP/.test_paths" <<'PY'
 import json
 import sys
 meta = json.load(open(sys.argv[1], encoding="utf-8"))
 for path in meta.get("verifier", {}).get("test_paths", []):
   print(path)
 PY
-while IFS= read -r path; do
-  [ -z "$path" ] && continue
-  src="$HERE/../public/$path"
-  dst="$TMP/$path"
-  [ -e "$src" ] || { echo "missing pristine path: public/$path" >&2; exit 2; }
-  rm -rf "$dst"
-  mkdir -p "$(dirname "$dst")"
-  cp -R "$src" "$dst"
-done < "$TMP/.test_paths"
-rm -f "$TMP/.test_paths"
+  while IFS= read -r path; do
+    if [ -z "$path" ]; then continue; fi
+    src="$HERE/../public/$path"
+    dst="$TMP/$path"
+    [ -e "$src" ] || { echo "missing pristine path: public/$path" >&2; exit 2; }
+    if [ -e "$dst" ] || [ -L "$dst" ]; then
+      chmod -R u+rwX "$dst" 2>/dev/null || true
+    fi
+    rm -rf "$dst" || { echo "failed to restore: $path" >&2; exit 3; }
+    mkdir -p "$(dirname "$dst")" || exit 3
+    cp -R "$src" "$dst" || { echo "failed to restore: $path" >&2; exit 3; }
+  done < "$TMP/.test_paths"
+  rm -f "$TMP/.test_paths"
+}
+
+# 先还原测试文件/测试配置，再注入 hidden；顺序反了会把 hidden 覆盖回去。
+restore_tests
 guard_shadow || exit 1
 
 mkdir -p "$TMP/tests"
 cp "$HERE/hidden/tests/test_registration_keyword_args.py" "$TMP/tests/"
 cd "$TMP"
 unset PYTHONPATH
-CFG="$TMP/.verifier-pytest.ini"
-: > "$CFG"
 UV=(uv run --no-project --python 3.11
   --with pytest --with httpx --with pyyaml --with python-dotenv --with markdown-it-py
   python -P -c 'import sys, pytest; sys.path.append(sys.argv[1]); raise SystemExit(pytest.main(sys.argv[2:]))'
-  "$TMP/src" -c "$CFG" --confcutdir=tests -o addopts="")
+  "$TMP/src" -c "$CFG" --rootdir="$TMP" --confcutdir=tests -o addopts="")
 
 # 1) 目标行为
 LOG_H="$TMP/.hidden.log"
@@ -128,6 +162,11 @@ set -e
 cat "$LOG_H"
 [ $rc -ne 0 ] && exit $rc
 check_expect hidden "$LOG_H"
+
+# 回归阶段前重新还原 test_paths 并重跑守卫，防止 hidden 阶段执行的产品代码改写测试。
+guard_symlinks || exit 1
+restore_tests
+guard_shadow || exit 1
 
 # 2) 登记相关既有行为回归
 LOG_R="$TMP/.regression.log"

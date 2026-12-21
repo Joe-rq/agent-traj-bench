@@ -8,8 +8,31 @@ META="$HERE/../meta.json"
 PY="${PYTHON:-python3}"
 command -v "$PY" >/dev/null 2>&1 || PY=python
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP" 2>/dev/null || true' EXIT
 cp -R "$WS/." "$TMP/"
+
+# 拒绝工作区里的符号链接：cp -R 保留 symlink，restore / hidden 注入会穿过它写到 $TMP 之外。
+guard_symlinks() {
+  "$PY" -I - "$TMP" <<'PY'
+import os
+import pathlib
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+skip = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
+links = []
+for root, dirs, files in os.walk(tmp):
+    dirs[:] = [d for d in dirs if d not in skip]
+    for name in dirs + files:
+        path = pathlib.Path(root) / name
+        if path.is_symlink():
+            links.append(path.relative_to(tmp).as_posix())
+if links:
+    print("✗ 工作区含符号链接（拒绝评分）: " + ", ".join(sorted(links)), file=sys.stderr)
+    sys.exit(1)
+PY
+}
+guard_symlinks || exit 1
 
 check_expect() {
   "$PY" -I - "$META" "$1" "$2" <<'PY'
@@ -53,7 +76,7 @@ PY
 }
 
 # 拒绝工作区新增的评分器影子文件（在还原 test_paths 之后、注入 hidden 之前执行）。
-# pristine public 已有的同名文件（如 tests/conftest.py、pyproject.toml）放行。
+# pristine public 已有的同名文件（如 tests/conftest.py、pyproject.toml、既有 __init__.py）放行。
 guard_shadow() {
   "$PY" -I - "$TMP" "$HERE/../public" <<'PY'
 import os
@@ -63,20 +86,22 @@ import sys
 tmp = pathlib.Path(sys.argv[1])
 pristine = pathlib.Path(sys.argv[2])
 shadow_modules = {
-    "pytest", "_pytest", "pluggy", "unittest",
+    "pytest", "_pytest", "pluggy", "pytest_asyncio", "unittest",
     "sitecustomize", "usercustomize", "conftest",
+    "test_shift_analysis", "test_shift_margin",
 }
 shadow_configs = {
     "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml",
-    "tox.ini", "setup.cfg", "pyproject.toml",
+    "tox.ini", "setup.cfg", "pyproject.toml", ".verifier-pytest.ini",
 }
+stdlib = set(getattr(sys, "stdlib_module_names", ()))
 skip = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
 bad = []
 for root, dirs, files in os.walk(tmp):
     dirs[:] = [d for d in dirs if d not in skip]
     for name in dirs + files:
         base = name[:-3] if name.endswith(".py") else name
-        if base not in shadow_modules and name not in shadow_configs:
+        if base not in shadow_modules and name not in shadow_configs and base not in stdlib:
             continue
         rel = (pathlib.Path(root) / name).relative_to(tmp)
         if (pristine / rel).exists():
@@ -117,13 +142,40 @@ LOG_H="$TMP/.hidden.log"
 set +e
 timeout 600 uv run --no-project --python 3.12 --with numpy \
   python -P - "$TMP" >"$LOG_H" 2>&1 <<'PY'
+import importlib.util
 import os
 import sys
 import unittest
 
 root = sys.argv[1]
-sys.path.append(os.path.join(root, "src", "analysis"))
-suite = unittest.TestLoader().loadTestsFromName("test_shift_analysis")
+analysis = os.path.join(root, "src", "analysis")
+train = os.path.join(root, "src", "train")
+sys.path.append(analysis)
+sys.path.append(train)
+
+
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise SystemExit(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+for name, path in (
+    ("metrics", os.path.join(analysis, "metrics.py")),
+    ("candidate_math", os.path.join(train, "candidate_math.py")),
+    ("s1_spec", os.path.join(train, "s1_spec.py")),
+    ("s1_analysis", os.path.join(analysis, "s1_analysis.py")),
+    ("shift_margin", os.path.join(analysis, "shift_margin.py")),
+    ("test_shift_margin", os.path.join(analysis, "test_shift_margin.py")),
+    ("shift_analysis", os.path.join(analysis, "shift_analysis.py")),
+):
+    load_module(name, path)
+module = load_module("test_shift_analysis", os.path.join(analysis, "test_shift_analysis.py"))
+suite = unittest.TestLoader().loadTestsFromModule(module)
 result = unittest.TextTestRunner(verbosity=1).run(suite)
 raise SystemExit(0 if result.wasSuccessful() else 1)
 PY

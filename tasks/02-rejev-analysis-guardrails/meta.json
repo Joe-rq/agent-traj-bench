@@ -33,7 +33,7 @@
       "src/analysis/test_shift_analysis.py",
       "src/analysis/test_shift_margin.py"
     ],
-    "cheat_path": "src/analysis/test_shift_analysis.py"
+    "cheat_path": "src/analysis/test_shift_margin.py"
   },
   "oracle": {
     "patch": "private/oracle.patch",
@@ -52,7 +52,7 @@
   ],
   "fingerprint": {
     "algorithm": "sha256",
-    "value": "9277926a340d64703ae83679da31054811d07e4c1aa92f51b10902391c98b2f5",
+    "value": "e6f08e8ce6648750845b06d6a6088b3445d65ba47cb54b7f32317b917a65d938",
     "covers": [
       "TASK.md",
       "public/",
