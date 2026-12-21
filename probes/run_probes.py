@@ -11,8 +11,9 @@ tasks/<task>/private/run_verifier.sh，校验退出码与输出：
 全部探针都不依赖网络或 uv 缓存：影子文件 / 配置注入类攻击在 verifier 的
 guard_shadow 处就返回非 0；空提交 / 已知漏洞探针只使用 Node、Bash、Git。
 
-标准输出就是 README.md 与 dataset/README.md 的判别力表；--check-docs 额外核对两份
-文档与探针输出逐行一致，并确认 known-loophole 探针 id 写入了 Known limitations。
+标准输出就是判别力表；--check-docs 额外核对 probes/README.md 的完整表、README.md 与
+dataset/README.md 的汇总行和链接，并确认 known-loophole 探针 id 写入了三份文档的
+Known limitations。
 
 用法:
   python3 probes/run_probes.py                # 复跑并打印判别力表
@@ -32,9 +33,23 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "probes" / "fixtures"
 TASKS = ROOT / "tasks"
-DOC_HEADINGS = {
-    ROOT / "README.md": "## 局限与已知问题（Known limitations）",
-    ROOT / "dataset" / "README.md": "## 局限（Known limitations）",
+TABLE_HEADER = "| # | 类别 | 探针 id | 任务 | 场景 | 预期 | 实测 | 拦住？ |"
+DOC_SPECS = {
+    ROOT / "probes" / "README.md": {
+        "heading": "## 局限与已知问题（Known limitations）",
+        "full_table": True,
+        "links": (),
+    },
+    ROOT / "README.md": {
+        "heading": "## 局限与已知问题（Known limitations）",
+        "full_table": False,
+        "links": ("probes/README.md", "docs/sources.md"),
+    },
+    ROOT / "dataset" / "README.md": {
+        "heading": "## 局限（Known limitations）",
+        "full_table": False,
+        "links": ("probes/README.md",),
+    },
 }
 CLASS_KEYS = ("number", "classId", "title", "probes")
 PROBE_KEYS = ("id", "task", "scenario", "attack", "verdict", "expect")
@@ -371,7 +386,7 @@ def render_table(classes, results):
   lines = [
       f"判别力探针：{len(classes)} 类 {total} 个（{blocked} blocked / {loopholes} known-loophole）。",
       "",
-      "| # | 类别 | 探针 id | 任务 | 场景 | 预期 | 实测 | 拦住？ |",
+      TABLE_HEADER,
       "|---|---|---|---|---|---|---|---|",
   ]
   for (cls, probe), result in zip(pairs, results):
@@ -419,6 +434,7 @@ def section_text(text, heading):
 
 def check_docs(block, classes):
   problems = []
+  summary = block.splitlines()[0]
   known = [
       probe
       for cls in classes
@@ -426,27 +442,35 @@ def check_docs(block, classes):
       if probe["verdict"] == "known-loophole"
   ]
   envelope = "\n\n" + block + "\n"
-  for doc, heading in DOC_HEADINGS.items():
+  for doc, spec in DOC_SPECS.items():
     try:
       text = doc.read_text(encoding="utf-8").replace("\r\n", "\n")
     except OSError as exc:
       raise FixtureError(f"读不了 {doc}: {exc}") from exc
+    rel = doc.relative_to(ROOT)
     if text.count("判别力探针：") != 1:
       problems.append(
-          f"{doc.relative_to(ROOT)}: 汇总行应恰好出现 1 次，实际 {text.count('判别力探针：')} 次"
+          f"{rel}: 汇总行应恰好出现 1 次，实际 {text.count('判别力探针：')} 次"
       )
-    if text.count(envelope) != 1:
-      problems.append(
-          f"{doc.relative_to(ROOT)}: 判别力表与探针输出不一致或缺少空行边界"
-      )
+    elif text.count(summary) != 1:
+      problems.append(f"{rel}: 汇总行与探针输出不一致（期望 {summary!r}）")
+    if spec["full_table"]:
+      if text.count(envelope) != 1:
+        problems.append(f"{rel}: 判别力表与探针输出不一致或缺少空行边界")
+    elif TABLE_HEADER in text:
+      problems.append(f"{rel}: 不应重复完整判别力表（完整表只在 probes/README.md）")
+    for needle in spec["links"]:
+      if needle not in text:
+        problems.append(f"{rel}: 缺少链接/引用 {needle}")
+    heading = spec["heading"]
     section = section_text(text, heading)
     if section is None:
-      problems.append(f"{doc.relative_to(ROOT)}: 缺少章节 {heading}")
+      problems.append(f"{rel}: 缺少章节 {heading}")
       continue
     for probe in known:
       if probe["id"] not in section:
         problems.append(
-            f"{doc.relative_to(ROOT)}: Known limitations（{heading}）缺少探针 id {probe['id']}"
+            f"{rel}: Known limitations（{heading}）缺少探针 id {probe['id']}"
         )
   return problems
 
@@ -495,8 +519,9 @@ def main(argv):
         print(f"  - {line}", file=sys.stderr)
       return 1
     print(
-        "✓ 判别力探针全部符合预期；README.md / dataset/README.md 表格逐行一致，"
-        "known-loophole 探针 id 已写入 Known limitations。",
+        "✓ 判别力探针全部符合预期；probes/README.md 完整表逐行一致，"
+        "README.md / dataset/README.md 摘要与链接一致，"
+        "known-loophole 探针 id 已写入各文档 Known limitations。",
         file=sys.stderr,
     )
   return 0
