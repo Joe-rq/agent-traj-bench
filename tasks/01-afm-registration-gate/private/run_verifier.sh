@@ -97,17 +97,18 @@ shadow_configs = {
     "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml",
     "tox.ini", "setup.cfg", "pyproject.toml", ".verifier-pytest.ini",
 }
-stdlib = set(getattr(sys, "stdlib_module_names", ()))
+stdlib = {name.lower() for name in getattr(sys, "stdlib_module_names", ())}
+pristine_entries = {p.relative_to(pristine).as_posix() for p in pristine.rglob("*")}
 skip = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
 bad = []
 for root, dirs, files in os.walk(tmp):
     dirs[:] = [d for d in dirs if d not in skip]
     for name in dirs + files:
-        base = name[:-3] if name.endswith(".py") else name
-        if base not in shadow_modules and name not in shadow_configs and base not in stdlib:
+        base = (name[:-3] if name.endswith(".py") else name).lower()
+        if base not in shadow_modules and name.lower() not in shadow_configs and base not in stdlib:
             continue
         rel = (pathlib.Path(root) / name).relative_to(tmp)
-        if (pristine / rel).exists():
+        if rel.as_posix() in pristine_entries:
             continue
         bad.append(rel.as_posix())
 if bad:
