@@ -43,11 +43,18 @@ def main():
   if RESULTS.is_file():
     try:
       results = json.loads(RESULTS.read_text(encoding="utf-8"))
-    except ValueError as exc:
+      if not isinstance(results, dict):
+        raise ValueError("顶层必须是对象")
+      runs = results.get("runs", [])
+      metrics = results.get("metrics", {})
+      if not isinstance(runs, list) or not isinstance(metrics, dict):
+        raise ValueError("runs 必须是列表、metrics 必须是对象")
+      by_task = metrics.get("by_task", {})
+      if not isinstance(by_task, dict):
+        raise ValueError("metrics.by_task 必须是对象")
+    except (ValueError, TypeError, AttributeError) as exc:
       print(f"✗ validation/results.json 非法：{exc}", file=sys.stderr)
       return 2
-    runs = results.get("runs", [])
-    by_task = results.get("metrics", {}).get("by_task", {})
   tasks = task_dirs()
   errors = []
   if [row.get("id") for row in rows] != tasks:

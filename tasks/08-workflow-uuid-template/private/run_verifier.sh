@@ -31,19 +31,25 @@ links = []
 special = []
 
 
-def remove_tree(path):
+def clean_pycache(path):
+    entries = []
+    for root, dirs, files in os.walk(path, followlinks=False):
+        for name in list(dirs) + files:
+            item = pathlib.Path(root) / name
+            if item.is_symlink():
+                links.append(item.relative_to(tmp).as_posix())
+            elif name in files and not item.is_file():
+                special.append(item.relative_to(tmp).as_posix())
+            else:
+                entries.append(item)
+    if links or special:
+        return
+    for item in reversed(entries):
+        try:
+            os.chmod(item, 0o700 if item.is_dir() else 0o600)
+        except OSError:
+            pass
     try:
-        for root, dirs, files in os.walk(path, topdown=False):
-            for name in files:
-                try:
-                    os.chmod(os.path.join(root, name), 0o600)
-                except OSError:
-                    pass
-            for name in dirs:
-                try:
-                    os.chmod(os.path.join(root, name), 0o700)
-                except OSError:
-                    pass
         os.chmod(path, 0o700)
         shutil.rmtree(path)
     except OSError:
@@ -57,10 +63,10 @@ for root, dirs, files in os.walk(tmp):
         path = pathlib.Path(root) / name
         if path.is_symlink():
             links.append(path.relative_to(tmp).as_posix())
-        elif name.lower() == "__pycache__":
-            if name in dirs:
-                remove_tree(path)
-        elif name in files and not path.is_file():
+        elif name in dirs:
+            if name.lower() == "__pycache__":
+                clean_pycache(path)
+        elif not path.is_file():
             special.append(path.relative_to(tmp).as_posix())
     dirs[:] = [d for d in dirs if d.lower() not in skip and d.lower() != "__pycache__"]
 if links:
