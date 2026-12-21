@@ -14,14 +14,27 @@ jobs:
           python-version: "3.12"
 
       - name: Python 语法
-        run: python -m py_compile scripts/*.py
+        run: python -m py_compile scripts/*.py probes/*.py
 
       - name: Shell 语法
         run: |
-          for f in scripts/*.sh; do
+          for f in scripts/*.sh tasks/*/private/run_verifier.sh; do
             echo "== $f"
             bash -n "$f"
           done
+
+      - name: 校验 meta 与泄漏
+        run: |
+          for d in tasks/*/; do
+            python scripts/verify_meta.py "$d"
+            python scripts/check_leaks.py "$d"
+          done
+
+      - name: 判别力探针与文档同步
+        run: python probes/run_probes.py --check-docs
+
+      - name: 数据集与任务同步
+        run: python scripts/check_dataset.py
 
       - name: 发布前扫描
         run: python scripts/scan_release.py

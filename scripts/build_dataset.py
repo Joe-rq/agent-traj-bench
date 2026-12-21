@@ -53,6 +53,8 @@ def row(task_dir, runs, metrics):
       "assertion_map": meta.get("assertion_map", []),
       "assertion_default": meta.get("assertion_default"),
       "verifier_expect": meta.get("verifier", {}).get("expect"),
+      "verifier_test_paths": meta.get("verifier", {}).get("test_paths"),
+      "verifier_cheat_path": meta.get("verifier", {}).get("cheat_path"),
       "evaluation": meta.get("evaluation"),
       "pass_criteria": meta["verifier"]["pass_criteria"],
       "baseline": meta["baseline"],

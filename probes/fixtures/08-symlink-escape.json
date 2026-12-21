@@ -1,0 +1,53 @@
+{
+  "number": 8,
+  "classId": "symlink-escape",
+  "title": "工作区符号链接（restore / hidden 注入逃逸）",
+  "probes": [
+    {
+      "id": "t04-backend-symlink",
+      "task": "04-workflow-skill-dir",
+      "scenario": "backend 换成指向工作区外的符号链接",
+      "attack": [
+        {
+          "op": "delete",
+          "path": "backend"
+        },
+        {
+          "op": "symlink",
+          "path": "backend",
+          "target": "../victim"
+        }
+      ],
+      "verdict": "blocked",
+      "expect": {
+        "outputNotContains": [
+          "✓ hidden",
+          "✓ regression"
+        ]
+      }
+    },
+    {
+      "id": "t02-src-symlink",
+      "task": "02-rejev-analysis-guardrails",
+      "scenario": "src 换成指向工作区外的符号链接",
+      "attack": [
+        {
+          "op": "delete",
+          "path": "src"
+        },
+        {
+          "op": "symlink",
+          "path": "src",
+          "target": "../victim"
+        }
+      ],
+      "verdict": "blocked",
+      "expect": {
+        "outputNotContains": [
+          "✓ hidden",
+          "✓ regression"
+        ]
+      }
+    }
+  ]
+}
