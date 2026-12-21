@@ -65,6 +65,8 @@ for f in rows[0]["workspace"]:
     (root / f["path"]).write_bytes(data)
 ```
 
+同一份数据的魔搭（ModelScope）镜像：[`joeqrq/agent-traj-bench`](https://www.modelscope.cn/datasets/joeqrq/agent-traj-bench)。
+
 ## 怎么用
 
 被测 agent 只能看到 `instruction`、`extra_docs` 和还原后的 `workspace`。agent 结束后，把 `hidden_tests` 写到各自路径、运行 `verifier`；退出码 0 才算通过。隐藏测试和参考解是公开的，「隐藏」靠运行方式保证，不靠保密。

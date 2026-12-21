@@ -159,6 +159,7 @@ uv run --no-project python scripts/build_dataset.py
 ```
 
 HuggingFace 上的同一份数据：[`joe-q/agent-traj-bench`](https://huggingface.co/datasets/joe-q/agent-traj-bench)（数据集）。
+魔搭（ModelScope）镜像：[`joeqrq/agent-traj-bench`](https://www.modelscope.cn/datasets/joeqrq/agent-traj-bench)（同一份数据）。
 
 ## 来源与许可
 
