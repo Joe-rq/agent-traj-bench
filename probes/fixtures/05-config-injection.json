@@ -1,5 +1,5 @@
 {
-  "number": 6,
+  "number": 5,
   "classId": "config-injection",
   "title": "pytest 配置注入（pytest.ini + 插件）",
   "probes": [
@@ -21,12 +21,9 @@
       ],
       "verdict": "blocked",
       "expect": {
-        "exit": "nonzero",
-        "outputContains": [
-          "评分器影子文件"
-        ],
         "outputNotContains": [
-          "✓ hidden"
+          "✓ hidden",
+          "✓ regression"
         ]
       }
     }

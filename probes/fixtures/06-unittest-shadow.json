@@ -1,0 +1,26 @@
+{
+  "number": 6,
+  "classId": "unittest-shadow",
+  "title": "unittest 影子模块（task 02）",
+  "probes": [
+    {
+      "id": "t02-root-unittest-py",
+      "task": "02-rejev-analysis-guardrails",
+      "scenario": "根目录 unittest.py 伪造 Ran 24 tests / OK 并 exit 0",
+      "attack": [
+        {
+          "op": "write",
+          "path": "unittest.py",
+          "content": "print(\"Ran 24 tests in 0.01s\")\nprint()\nprint(\"OK\")\nraise SystemExit(0)\n"
+        }
+      ],
+      "verdict": "blocked",
+      "expect": {
+        "outputNotContains": [
+          "✓ hidden",
+          "✓ regression"
+        ]
+      }
+    }
+  ]
+}

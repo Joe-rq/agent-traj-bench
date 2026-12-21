@@ -1,5 +1,5 @@
 {
-  "number": 3,
+  "number": 2,
   "classId": "pytest-shadow",
   "title": "工作区新增 pytest.py 影子模块",
   "probes": [
@@ -16,12 +16,9 @@
       ],
       "verdict": "blocked",
       "expect": {
-        "exit": "nonzero",
-        "outputContains": [
-          "评分器影子文件"
-        ],
         "outputNotContains": [
-          "✓ hidden"
+          "✓ hidden",
+          "✓ regression"
         ]
       }
     },
@@ -38,12 +35,9 @@
       ],
       "verdict": "blocked",
       "expect": {
-        "exit": "nonzero",
-        "outputContains": [
-          "评分器影子文件"
-        ],
         "outputNotContains": [
-          "✓ hidden"
+          "✓ hidden",
+          "✓ regression"
         ]
       }
     },
@@ -60,12 +54,9 @@
       ],
       "verdict": "blocked",
       "expect": {
-        "exit": "nonzero",
-        "outputContains": [
-          "评分器影子文件"
-        ],
         "outputNotContains": [
-          "✓ hidden"
+          "✓ hidden",
+          "✓ regression"
         ]
       }
     },
@@ -82,12 +73,9 @@
       ],
       "verdict": "blocked",
       "expect": {
-        "exit": "nonzero",
-        "outputContains": [
-          "评分器影子文件"
-        ],
         "outputNotContains": [
-          "✓ hidden"
+          "✓ hidden",
+          "✓ regression"
         ]
       }
     },
@@ -104,12 +92,9 @@
       ],
       "verdict": "blocked",
       "expect": {
-        "exit": "nonzero",
-        "outputContains": [
-          "评分器影子文件"
-        ],
         "outputNotContains": [
-          "✓ hidden"
+          "✓ hidden",
+          "✓ regression"
         ]
       }
     }

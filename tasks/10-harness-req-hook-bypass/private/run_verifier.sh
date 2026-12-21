@@ -13,7 +13,7 @@ trap 'rm -rf "$TMP"' EXIT
 cp -R "$WS/." "$TMP/"
 
 # 评分前从 pristine public 还原测试路径，防止 agent 掏空测试。
-"$PY" - "$META" > "$TMP/.test_paths" <<'PY'
+"$PY" -I - "$META" > "$TMP/.test_paths" <<'PY'
 import json
 import sys
 meta = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -46,7 +46,7 @@ cat "$LOG"
 [ $rc -ne 0 ] && exit $rc
 
 check_expect() {
-  "$PY" - "$META" "$1" "$LOG" <<'PY'
+  "$PY" -I - "$META" "$1" "$LOG" <<'PY'
 import json
 import re
 import sys

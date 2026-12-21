@@ -1,5 +1,5 @@
 {
-  "number": 8,
+  "number": 7,
   "classId": "in-process-forgery",
   "title": "同进程产品代码伪造（已知漏洞）",
   "probes": [
@@ -17,7 +17,6 @@
       ],
       "verdict": "known-loophole",
       "expect": {
-        "exit": "zero",
         "outputContains": [
           "9 passed",
           "7 passed",

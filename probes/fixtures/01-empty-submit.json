@@ -10,9 +10,11 @@
       "attack": [],
       "verdict": "blocked",
       "expect": {
-        "exit": "nonzero",
         "outputContains": [
           "FAIL hidden"
+        ],
+        "outputNotContains": [
+          "✓ hidden"
         ]
       }
     },
@@ -23,9 +25,11 @@
       "attack": [],
       "verdict": "blocked",
       "expect": {
-        "exit": "nonzero",
         "outputContains": [
           "FAIL hidden"
+        ],
+        "outputNotContains": [
+          "✓ hidden"
         ]
       }
     }

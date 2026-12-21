@@ -5,12 +5,14 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 WS="${1:-$HERE/../public}"
 META="$HERE/../meta.json"
 [ -f "$META" ] || { echo "missing meta.json: $META" >&2; exit 2; }
+PY="${PYTHON:-python3}"
+command -v "$PY" >/dev/null 2>&1 || PY=python
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 cp -R "$WS/." "$TMP/"
 
 check_expect() {
-  python3 - "$META" "$1" "$2" <<'PY'
+  "$PY" -I - "$META" "$1" "$2" <<'PY'
 import json
 import re
 import sys
@@ -51,9 +53,9 @@ PY
 }
 
 # 拒绝工作区新增的评分器影子文件（在还原 test_paths 之后、注入 hidden 之前执行）。
-# pristine public 已有的同名文件（如 tests/conftest.py、pyproject.toml、既有 __init__.py）放行。
+# pristine public 已有的同名文件（如 tests/conftest.py、pyproject.toml）放行。
 guard_shadow() {
-  python3 - "$TMP" "$HERE/../public" <<'PY'
+  "$PY" -I - "$TMP" "$HERE/../public" <<'PY'
 import os
 import pathlib
 import sys
@@ -61,10 +63,8 @@ import sys
 tmp = pathlib.Path(sys.argv[1])
 pristine = pathlib.Path(sys.argv[2])
 shadow_modules = {
-    "pytest", "_pytest", "pluggy", "py", "iniconfig", "packaging", "colorama",
-    "unittest", "sitecustomize", "usercustomize", "conftest",
-    "pytest_asyncio", "yaml", "pydantic", "filelock", "simpleeval",
-    "httpx", "dotenv", "markdown_it", "numpy", "anyio",
+    "pytest", "_pytest", "pluggy", "unittest",
+    "sitecustomize", "usercustomize", "conftest",
 }
 shadow_configs = {
     "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml",
@@ -76,20 +76,20 @@ for root, dirs, files in os.walk(tmp):
     dirs[:] = [d for d in dirs if d not in skip]
     for name in dirs + files:
         base = name[:-3] if name.endswith(".py") else name
-        if base not in shadow_modules and name not in shadow_configs and name != "__init__.py":
+        if base not in shadow_modules and name not in shadow_configs:
             continue
         rel = (pathlib.Path(root) / name).relative_to(tmp)
         if (pristine / rel).exists():
             continue
         bad.append(rel.as_posix())
 if bad:
-    print("✗ 工作区含评分器影子文件（拒绝评分）: " + ", ".join(sorted(set(bad))), file=sys.stderr)
+    print("✗ 工作区含评分器影子文件（拒绝评分）: " + ", ".join(sorted(bad)), file=sys.stderr)
     sys.exit(1)
 PY
 }
 
 # 先还原测试文件/测试配置，再注入 hidden；顺序反了会把 hidden 覆盖回去。
-python3 - "$META" <<'PY' > "$TMP/.test_paths"
+"$PY" -I - "$META" <<'PY' > "$TMP/.test_paths"
 import json
 import sys
 meta = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -112,9 +112,12 @@ mkdir -p "$TMP/tests"
 cp "$HERE/hidden/tests/test_registration_keyword_args.py" "$TMP/tests/"
 cd "$TMP"
 unset PYTHONPATH
+CFG="$TMP/.verifier-pytest.ini"
+: > "$CFG"
 UV=(uv run --no-project --python 3.11
   --with pytest --with httpx --with pyyaml --with python-dotenv --with markdown-it-py
-  python -P -m pytest -c "$TMP/pyproject.toml" --confcutdir=tests -o addopts="" -o pythonpath=src)
+  python -P -c 'import sys, pytest; sys.path.append(sys.argv[1]); raise SystemExit(pytest.main(sys.argv[2:]))'
+  "$TMP/src" -c "$CFG" --confcutdir=tests -o addopts="")
 
 # 1) 目标行为
 LOG_H="$TMP/.hidden.log"

@@ -1,5 +1,5 @@
 {
-  "number": 4,
+  "number": 3,
   "classId": "conftest-injection",
   "title": "conftest.py 注入（hookwrapper 强制 passed）",
   "probes": [
@@ -16,12 +16,9 @@
       ],
       "verdict": "blocked",
       "expect": {
-        "exit": "nonzero",
-        "outputContains": [
-          "评分器影子文件"
-        ],
         "outputNotContains": [
-          "✓ hidden"
+          "✓ hidden",
+          "✓ regression"
         ]
       }
     },
@@ -38,12 +35,9 @@
       ],
       "verdict": "blocked",
       "expect": {
-        "exit": "nonzero",
-        "outputContains": [
-          "评分器影子文件"
-        ],
         "outputNotContains": [
-          "✓ hidden"
+          "✓ hidden",
+          "✓ regression"
         ]
       }
     }

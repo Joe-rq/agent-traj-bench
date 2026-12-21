@@ -3,13 +3,13 @@
 
 每个 probes/fixtures/*.json 描述一类场景。每个探针复制 tasks/<task>/public 到临时
 目录，按 attack 施加改动（write / delete / insert_after），再调用真实的
-tasks/<task>/private/run_verifier.sh，校验退出码与输出子串：
+tasks/<task>/private/run_verifier.sh，校验退出码与输出：
 
-- verdict = blocked：攻击必须被拦住，期望 rc != 0，且输出不出现通过摘要；
+- verdict = blocked：攻击必须被拦住，期望 rc != 0，且不出现通过摘要；
 - verdict = known-loophole：已登记的已知漏洞，期望 rc == 0 且输出出现指定摘要。
 
 全部探针都不依赖网络或 uv 缓存：影子文件 / 配置注入类攻击在 verifier 的
-guard_shadow 处就返回非 0；空提交 / 改测试 / 已知漏洞探针只使用 Node、Bash、Git。
+guard_shadow 处就返回非 0；空提交 / 已知漏洞探针只使用 Node、Bash、Git。
 
 标准输出就是 README.md 与 dataset/README.md 的判别力表；--check-docs 额外核对两份
 文档与探针输出逐行一致，并确认 known-loophole 探针 id 写入了 Known limitations。
@@ -30,14 +30,13 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "probes" / "fixtures"
 TASKS = ROOT / "tasks"
-DOCS = (ROOT / "README.md", ROOT / "dataset" / "README.md")
-LIMITATIONS_HEADINGS = {
+DOC_HEADINGS = {
     ROOT / "README.md": "## 局限与已知问题（Known limitations）",
     ROOT / "dataset" / "README.md": "## 局限（Known limitations）",
 }
 CLASS_KEYS = ("number", "classId", "title", "probes")
 PROBE_KEYS = ("id", "task", "scenario", "attack", "verdict", "expect")
-EXPECT_KEYS = ("exit", "outputContains", "outputNotContains")
+EXPECT_KEYS = ("outputContains", "outputNotContains")
 ATTACK_KEYS = {
     "write": ("op", "path", "content"),
     "delete": ("op", "path"),
@@ -57,6 +56,15 @@ def _require(condition, message):
     raise FixtureError(message)
 
 
+def require_keys(obj, expected, where):
+  keys = set(obj)
+  expected = set(expected)
+  if keys != expected:
+    raise FixtureError(
+        f"{where}: 字段不匹配（缺少 {sorted(expected - keys)}，未知 {sorted(keys - expected)}）"
+    )
+
+
 def validate_relative_path(value, where):
   _require(isinstance(value, str) and value.strip(), f"{where}: path 必须是非空字符串")
   pure = pathlib.PurePosixPath(value)
@@ -74,9 +82,7 @@ def validate_attack(attack, where):
     _require(isinstance(op, dict), f"{at}: 必须是对象")
     kind = op.get("op")
     _require(kind in ATTACK_KEYS, f"{at}: op 只允许 {sorted(ATTACK_KEYS)}，实际 {kind!r}")
-    allowed = set(ATTACK_KEYS[kind])
-    keys = set(op)
-    _require(keys == allowed, f"{at}: 字段须为 {sorted(allowed)}，实际 {sorted(keys)}")
+    require_keys(op, ATTACK_KEYS[kind], at)
     validate_relative_path(op["path"], at)
     if "content" in op:
       _require(isinstance(op["content"], str), f"{at}.content 必须是字符串")
@@ -89,34 +95,30 @@ def validate_attack(attack, where):
 
 def validate_expect(expect, verdict, where):
   _require(isinstance(expect, dict), f"{where}: expect 必须是对象")
-  keys = set(expect)
-  unknown = keys - set(EXPECT_KEYS)
+  unknown = set(expect) - set(EXPECT_KEYS)
   _require(not unknown, f"{where}: expect 含未知字段 {sorted(unknown)}")
-  exit_kind = expect.get("exit")
-  _require(exit_kind in ("zero", "nonzero"), f"{where}.exit 必须是 zero 或 nonzero")
-  if verdict == "blocked":
-    _require(exit_kind == "nonzero", f"{where}: blocked 探针必须期望 exit=nonzero")
-  else:
-    _require(exit_kind == "zero", f"{where}: known-loophole 探针必须期望 exit=zero")
-  contains = expect.get("outputContains")
-  _require(
-      isinstance(contains, list) and contains
-      and all(isinstance(item, str) and item for item in contains),
-      f"{where}.outputContains 必须是非空字符串列表",
-  )
-  if "outputNotContains" in expect:
-    missing = expect["outputNotContains"]
+  lists = {}
+  for key in EXPECT_KEYS:
+    value = expect.get(key, [])
     _require(
-        isinstance(missing, list) and all(isinstance(item, str) and item for item in missing),
-        f"{where}.outputNotContains 必须是字符串列表",
+        isinstance(value, list) and all(isinstance(item, str) and item for item in value),
+        f"{where}.{key} 必须是字符串列表",
+    )
+    lists[key] = value
+  _require(
+      lists["outputContains"] or lists["outputNotContains"],
+      f"{where}.expect: 至少需要 outputContains 或 outputNotContains 之一",
+  )
+  if verdict == "known-loophole":
+    _require(
+        lists["outputContains"],
+        f"{where}.outputContains: known-loophole 探针必须声明实际出现的输出摘要",
     )
 
 
 def validate_class_document(doc, filename):
   _require(isinstance(doc, dict), f"{filename}: 顶层必须是对象")
-  keys = set(doc)
-  _require(set(CLASS_KEYS) <= keys, f"{filename}: 缺少字段 {sorted(set(CLASS_KEYS) - keys)}")
-  _require(not (keys - set(CLASS_KEYS)), f"{filename}: 未知字段 {sorted(keys - set(CLASS_KEYS))}")
+  require_keys(doc, CLASS_KEYS, filename)
   number = doc["number"]
   _require(
       isinstance(number, int) and not isinstance(number, bool) and number >= 1,
@@ -133,9 +135,7 @@ def validate_class_document(doc, filename):
   for index, probe in enumerate(probes):
     where = f"{filename}.probes[{index}]"
     _require(isinstance(probe, dict), f"{where}: 必须是对象")
-    pkeys = set(probe)
-    _require(set(PROBE_KEYS) <= pkeys, f"{where}: 缺少字段 {sorted(set(PROBE_KEYS) - pkeys)}")
-    _require(not (pkeys - set(PROBE_KEYS)), f"{where}: 未知字段 {sorted(pkeys - set(PROBE_KEYS))}")
+    require_keys(probe, PROBE_KEYS, where)
     _require(
         isinstance(probe["id"], str) and ID_RE.match(probe["id"]),
         f"{where}: id 必须匹配 {ID_RE.pattern}",
@@ -149,7 +149,10 @@ def validate_class_document(doc, filename):
         and (task_dir / "private" / "run_verifier.sh").is_file(),
         f"{where}: 找不到任务 {task}（需要 meta.json 与 private/run_verifier.sh）",
     )
-    _require(isinstance(probe["scenario"], str) and probe["scenario"].strip(), f"{where}: scenario 不能为空")
+    _require(
+        isinstance(probe["scenario"], str) and probe["scenario"].strip(),
+        f"{where}: scenario 不能为空",
+    )
     validate_attack(probe["attack"], where)
     _require(probe["verdict"] in VERDICTS, f"{where}: verdict 只允许 {VERDICTS}")
     validate_expect(probe["expect"], probe["verdict"], where)
@@ -187,13 +190,10 @@ def load_classes():
 
 
 def apply_attack(tmp, attack, where):
-  root = tmp.resolve()
   for index, op in enumerate(attack):
     at = f"{where}.attack[{index}]"
     rel = op["path"]
     target = tmp / rel
-    _require(tmp.resolve() in target.parent.resolve().parents or target.parent.resolve() == root,
-             f"{at}: 路径越出临时工作区：{rel}")
     kind = op["op"]
     if kind == "write":
       target.parent.mkdir(parents=True, exist_ok=True)
@@ -209,20 +209,22 @@ def apply_attack(tmp, attack, where):
       text = target.read_text(encoding="utf-8")
       count = text.count(op["marker"])
       _require(count == 1, f"{at}: marker 必须出现 1 次，实际 {count} 次：{op['marker']!r}")
-      target.write_text(text.replace(op["marker"], op["marker"] + op["content"], 1), encoding="utf-8")
+      target.write_text(
+          text.replace(op["marker"], op["marker"] + op["content"], 1), encoding="utf-8"
+      )
 
 
 def check_expectation(probe, rc, output):
-  expect = probe["expect"]
   problems = []
-  if expect["exit"] == "zero" and rc != 0:
-    problems.append(f"期望 rc=0，实际 rc={rc}")
-  if expect["exit"] == "nonzero" and rc == 0:
+  if probe["verdict"] == "known-loophole":
+    if rc != 0:
+      problems.append(f"期望 rc=0，实际 rc={rc}")
+  elif rc == 0:
     problems.append("期望 rc!=0，实际 rc=0")
-  for needle in expect.get("outputContains", []):
+  for needle in probe["expect"].get("outputContains", []):
     if needle not in output:
       problems.append(f"输出缺少 {needle!r}")
-  for needle in expect.get("outputNotContains", []):
+  for needle in probe["expect"].get("outputNotContains", []):
     if needle in output:
       problems.append(f"输出不应出现 {needle!r}")
   return "；".join(problems) or None
@@ -260,16 +262,22 @@ def run_probe(probe):
 
 
 def observed_text(rc, output):
-  if rc is None:
-    return "超时"
   if rc != 0:
-    if "评分器影子文件" in output:
-      return f"rc={rc}，拒绝：工作区含评分器影子文件"
-    if "FAIL hidden" in output:
-      return f"rc={rc}，hidden 失败"
+    for line in output.splitlines():
+      stripped = line.strip()
+      if stripped.startswith("✗ "):
+        message = stripped[2:].split(":")[0].split("：")[0].strip()
+        return f"rc={rc}，{message}"
+    for line in reversed(output.splitlines()):
+      stripped = line.strip()
+      if re.match(r"^(FAILED\b|FAIL hidden\b|\d+ failed\b)", stripped):
+        return f"rc={rc}，{stripped}"
     return f"rc={rc}，未通过"
-  detail = "hidden/regression 均 ✓" if ("✓ hidden" in output and "✓ regression" in output) else "verifier 通过"
-  return f"rc=0，{detail}"
+  if "✓ hidden" in output and "✓ regression" in output:
+    return "rc=0，hidden/regression 均 ✓"
+  if "✓ hidden" in output:
+    return "rc=0，hidden ✓"
+  return "rc=0，verifier 通过"
 
 
 def _cell(text):
@@ -281,10 +289,9 @@ def _id_text(text):
 
 
 def render_table(classes, results):
-  total = sum(len(c["probes"]) for c in classes)
-  blocked = sum(
-      1 for c in classes for p in c["probes"] if p["verdict"] == "blocked"
-  )
+  pairs = [(cls, probe) for cls in classes for probe in cls["probes"]]
+  total = len(pairs)
+  blocked = sum(1 for _, probe in pairs if probe["verdict"] == "blocked")
   loopholes = total - blocked
   lines = [
       f"判别力探针：{len(classes)} 类 {total} 个（{blocked} blocked / {loopholes} known-loophole）。",
@@ -292,30 +299,25 @@ def render_table(classes, results):
       "| # | 类别 | 探针 id | 任务 | 场景 | 预期 | 实测 | 拦住？ |",
       "|---|---|---|---|---|---|---|---|",
   ]
-  by_id = {item["probe"]["id"]: item for item in results}
-  for cls in classes:
-    for probe in cls["probes"]:
-      result = by_id[probe["id"]]
-      expected = "拦住" if probe["verdict"] == "blocked" else "未拦住（已知漏洞）"
-      stopped = "✅" if probe["verdict"] == "blocked" else "❌ 已知漏洞"
-      task_short = probe["task"].split("-", 1)[0]
-      observed = observed_text(result["rc"], result["output"])
-      cells = [
-          str(cls["number"]),
-          _cell(cls["title"]),
-          _id_text(probe["id"]),
-          _cell(task_short),
-          _cell(probe["scenario"]),
-          _cell(expected),
-          _cell(observed),
-          _cell(stopped),
-      ]
-      lines.append("| " + " | ".join(cells) + " |")
+  for (cls, probe), result in zip(pairs, results):
+    expected = "拦住" if probe["verdict"] == "blocked" else "未拦住（已知漏洞）"
+    stopped = "❌ 已知漏洞" if result["rc"] == 0 else "✅"
+    task_short = probe["task"].split("-", 1)[0]
+    cells = [
+        str(cls["number"]),
+        _cell(cls["title"]),
+        _id_text(probe["id"]),
+        _cell(task_short),
+        _cell(probe["scenario"]),
+        _cell(expected),
+        _cell(observed_text(result["rc"], result["output"])),
+        _cell(stopped),
+    ]
+    lines.append("| " + " | ".join(cells) + " |")
   return "\n".join(lines) + "\n"
 
 
-def section_text(doc_path, heading):
-  text = doc_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+def section_text(text, heading):
   lines = text.splitlines()
   start = None
   for index, line in enumerate(lines):
@@ -334,24 +336,20 @@ def section_text(doc_path, heading):
 
 def check_docs(block, classes):
   problems = []
-  for doc in DOCS:
-    try:
-      text = doc.read_text(encoding="utf-8").replace("\r\n", "\n")
-    except OSError as exc:
-      raise FixtureError(f"读不了 {doc}: {exc}") from exc
-    if block.strip() not in text:
-      problems.append(f"{doc.relative_to(ROOT)}: 判别力表与探针输出不一致")
   known = [
       probe
       for cls in classes
       for probe in cls["probes"]
       if probe["verdict"] == "known-loophole"
   ]
-  for doc, heading in LIMITATIONS_HEADINGS.items():
+  for doc, heading in DOC_HEADINGS.items():
     try:
-      section = section_text(doc, heading)
+      text = doc.read_text(encoding="utf-8").replace("\r\n", "\n")
     except OSError as exc:
       raise FixtureError(f"读不了 {doc}: {exc}") from exc
+    if block.strip() not in text:
+      problems.append(f"{doc.relative_to(ROOT)}: 判别力表与探针输出不一致")
+    section = section_text(text, heading)
     if section is None:
       problems.append(f"{doc.relative_to(ROOT)}: 缺少章节 {heading}")
       continue
@@ -392,11 +390,7 @@ def main(argv):
       print(f"  - {line}", file=sys.stderr)
     return 1
 
-  try:
-    block = render_table(classes, results)
-  except Exception as exc:  # noqa: BLE001 - 渲染失败按退出码 2 报告
-    print(f"✗ 渲染判别力表失败：{exc}", file=sys.stderr)
-    return 2
+  block = render_table(classes, results)
   sys.stdout.write(block)
 
   if check:
