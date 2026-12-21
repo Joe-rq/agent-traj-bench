@@ -62,4 +62,7 @@ for dir in "$@"; do
   [ $rc4 -eq 0 ] && fail=1
   rm -rf "$tmp"
 done
+
+echo "==================== probes ===================="
+python3 "$ROOT/probes/run_probes.py" --check-docs || fail=1
 exit $fail

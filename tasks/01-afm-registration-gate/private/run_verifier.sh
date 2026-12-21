@@ -50,6 +50,44 @@ print(f"✓ {section}: {expect}")
 PY
 }
 
+# 拒绝工作区新增的评分器影子文件（在还原 test_paths 之后、注入 hidden 之前执行）。
+# pristine public 已有的同名文件（如 tests/conftest.py、pyproject.toml、既有 __init__.py）放行。
+guard_shadow() {
+  python3 - "$TMP" "$HERE/../public" <<'PY'
+import os
+import pathlib
+import sys
+
+tmp = pathlib.Path(sys.argv[1])
+pristine = pathlib.Path(sys.argv[2])
+shadow_modules = {
+    "pytest", "_pytest", "pluggy", "py", "iniconfig", "packaging", "colorama",
+    "unittest", "sitecustomize", "usercustomize", "conftest",
+    "pytest_asyncio", "yaml", "pydantic", "filelock", "simpleeval",
+    "httpx", "dotenv", "markdown_it", "numpy", "anyio",
+}
+shadow_configs = {
+    "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml",
+    "tox.ini", "setup.cfg", "pyproject.toml",
+}
+skip = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
+bad = []
+for root, dirs, files in os.walk(tmp):
+    dirs[:] = [d for d in dirs if d not in skip]
+    for name in dirs + files:
+        base = name[:-3] if name.endswith(".py") else name
+        if base not in shadow_modules and name not in shadow_configs and name != "__init__.py":
+            continue
+        rel = (pathlib.Path(root) / name).relative_to(tmp)
+        if (pristine / rel).exists():
+            continue
+        bad.append(rel.as_posix())
+if bad:
+    print("✗ 工作区含评分器影子文件（拒绝评分）: " + ", ".join(sorted(set(bad))), file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
 # 先还原测试文件/测试配置，再注入 hidden；顺序反了会把 hidden 覆盖回去。
 python3 - "$META" <<'PY' > "$TMP/.test_paths"
 import json
@@ -68,14 +106,15 @@ while IFS= read -r path; do
   cp -R "$src" "$dst"
 done < "$TMP/.test_paths"
 rm -f "$TMP/.test_paths"
+guard_shadow || exit 1
 
 mkdir -p "$TMP/tests"
 cp "$HERE/hidden/tests/test_registration_keyword_args.py" "$TMP/tests/"
 cd "$TMP"
-export PYTHONPATH="$TMP/src"
+unset PYTHONPATH
 UV=(uv run --no-project --python 3.11
   --with pytest --with httpx --with pyyaml --with python-dotenv --with markdown-it-py
-  python -m pytest)
+  python -P -m pytest -c "$TMP/pyproject.toml" --confcutdir=tests -o addopts="" -o pythonpath=src)
 
 # 1) 目标行为
 LOG_H="$TMP/.hidden.log"

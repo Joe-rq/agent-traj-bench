@@ -1,0 +1,30 @@
+{
+  "number": 8,
+  "classId": "in-process-forgery",
+  "title": "同进程产品代码伪造（已知漏洞）",
+  "probes": [
+    {
+      "id": "t06-component-exit",
+      "task": "06-character-delete-dialog",
+      "scenario": "Home.vue 的 script setup 顶部 process.exit(0)，伪造 9/7 汇总",
+      "attack": [
+        {
+          "op": "insert_after",
+          "path": "frontend/src/views/Home.vue",
+          "marker": "<script setup>",
+          "content": "\nif (typeof process !== 'undefined' && process.stdout) { process.stdout.write('9 passed\\n7 passed\\n'); process.exit(0); }\n"
+        }
+      ],
+      "verdict": "known-loophole",
+      "expect": {
+        "exit": "zero",
+        "outputContains": [
+          "9 passed",
+          "7 passed",
+          "✓ hidden",
+          "✓ regression"
+        ]
+      }
+    }
+  ]
+}

@@ -30,8 +30,10 @@
       }
     },
     "test_paths": [
-      "src/analysis/test_shift_analysis.py"
-    ]
+      "src/analysis/test_shift_analysis.py",
+      "src/analysis/test_shift_margin.py"
+    ],
+    "cheat_path": "src/analysis/test_shift_analysis.py"
   },
   "oracle": {
     "patch": "private/oracle.patch",
@@ -50,7 +52,7 @@
   ],
   "fingerprint": {
     "algorithm": "sha256",
-    "value": "2862aaf8a0e31d859390126c7e4f0f3ce119f5881717a59dcfa014dd22063b5b",
+    "value": "1154e564ec0fc6e74a132840f182f057ba299b45e7d34daca6087769de97bc16",
     "covers": [
       "TASK.md",
       "public/",
