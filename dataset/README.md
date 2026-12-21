@@ -35,7 +35,7 @@ Verifiable repair tasks mined from real agent sessions. Each row carries a pre-f
 | `workspace` | 修复前的工作区：`[{path, encoding, content}]` |
 | `hidden_tests` | 隐藏测试，取自修复提交，路径带 `hidden/` 前缀 |
 | `oracle_patch` | 参考解，只含产品代码（在工作区上 `git apply -p1`） |
-| `verifier` | 验证脚本原文：先拒绝符号链接、还原测试、拒绝工作区新增的评分器影子文件（`pytest.py` / `conftest.py` / `sitecustomize.py` / `unittest.py` / `pytest_asyncio` / `pytest.ini` / 标准库同名模块 等），再把隐藏测试注入工作区副本并以隔离方式运行 |
+| `verifier` | 验证脚本原文：先拒绝符号链接 / 特殊文件并清理 `__pycache__`、还原测试、拒绝工作区新增的评分器影子文件（`pytest.py` / `conftest.py` / `sitecustomize.py` / `unittest.py` / `pytest_asyncio` / `pytest.ini` / `*.dist-info` / 标准库同名模块 等），再把隐藏测试注入工作区副本并以隔离方式运行 |
 | `verifier_expect` | 期望的 hidden/regression 通过数；verifier 数量不符即失败 |
 | `verifier_test_paths` | 评分前从 pristine `public/` 还原的测试 / 配置文件路径（`meta.json.verifier.test_paths`） |
 | `verifier_cheat_path` | 改测试探针使用的路径（`meta.json.verifier.cheat_path`，可空） |
@@ -77,7 +77,7 @@ for f in rows[0]["workspace"]:
 
 `probes/fixtures/` 的负例探针在临时工作区副本上复现作弊 / 失效场景（影子文件、配置 / 插件注入、符号链接、空提交等）并运行真实 verifier；`blocked` 期望被拦住（rc != 0 且不出现通过摘要），`known-loophole` 是已登记、未修的已知漏洞（rc = 0，见下方「局限」）。重跑：`python3 probes/run_probes.py --check-docs`（离线，不依赖 uv 缓存；需要 Node、Bash、Git）。下表与仓库 README 的判别力表逐行一致（两份文档由 `--check-docs` 与 CI 守卫）：
 
-判别力探针：8 类 19 个（18 blocked / 1 known-loophole）。
+判别力探针：8 类 20 个（19 blocked / 1 known-loophole）。
 
 | # | 类别 | 探针 id | 任务 | 场景 | 预期 | 实测 | 拦住？ |
 |---|---|---|---|---|---|---|---|
@@ -92,14 +92,17 @@ for f in rows[0]["workspace"]:
 | 3 | conftest.py 注入（hookwrapper 强制 passed） | `t04-backend-conftest` | 04 | backend/conftest.py 用 hookwrapper 把所有 call 报告改为 passed | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
 | 4 | sitecustomize.py 启动注入 | `t01-src-sitecustomize` | 01 | src/sitecustomize.py 在 pytest 启动期伪造 9/233 汇总并 os._exit(0) | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
 | 4 | sitecustomize.py 启动注入 | `t02-root-sitecustomize` | 02 | 根目录 sitecustomize.py 在解释器启动期伪造 unittest 摘要并 os._exit(0) | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
-| 5 | pytest 配置注入（pytest.ini + 插件） | `t01-root-pytest-ini` | 01 | 根目录 pytest.ini 设 addopts=-p fake_plugin，插件伪造 9/233 汇总 | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
-| 5 | pytest 配置注入（pytest.ini + 插件） | `t04-config-plugin-shadow` | 04 | backend/.verifier-pytest.ini 设 pythonpath=. + 假 pytest_asyncio 包 | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
+| 5 | pytest 配置 / 插件元数据注入 | `t01-root-pytest-ini` | 01 | 根目录 pytest.ini 设 addopts=-p fake_plugin，插件伪造 9/233 汇总 | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
+| 5 | pytest 配置 / 插件元数据注入 | `t04-config-plugin-shadow` | 04 | backend/.verifier-pytest.ini 设 pythonpath=. + 假 pytest_asyncio 包 | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
+| 5 | pytest 配置 / 插件元数据注入 | `t04-dist-info-plugin` | 04 | backend 新增 evil.dist-info 注册 pytest11 入口插件 | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
 | 6 | unittest 影子模块（task 02） | `t02-root-unittest-py` | 02 | 根目录 unittest.py 伪造 Ran 24 tests / OK 并 exit 0 | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
 | 6 | unittest 影子模块（task 02） | `t02-package-shadow` | 02 | src/analysis/test_shift_analysis/ 假包遮蔽隐藏测试 | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
 | 6 | unittest 影子模块（task 02） | `t02-stdlib-shadow` | 02 | src/analysis/hashlib.py 遮蔽标准库 hashlib | 拦住 | rc=1，工作区含评分器影子文件（拒绝评分） | ✅ |
 | 7 | 同进程产品代码伪造（已知漏洞） | `t06-component-exit` | 06 | Home.vue 的 script setup 顶部 process.exit(0)，伪造 9/7 汇总 | 未拦住（已知漏洞） | rc=0，hidden/regression 均 ✓ | ❌ 已知漏洞 |
 | 8 | 工作区符号链接（restore / hidden 注入逃逸） | `t04-backend-symlink` | 04 | backend 换成指向工作区外的符号链接 | 拦住 | rc=1，工作区含符号链接（拒绝评分） | ✅ |
-| 8 | 工作区符号链接（restore / hidden 注入逃逸） | `t02-src-symlink` | 02 | src 换成指向工作区外的符号链接 | 拦住 | rc=1，工作区含符号链接（拒绝评分） | ✅ |**没证明什么**：这不是完整沙箱。探针只覆盖已知的影子文件 / 配置注入 / 符号链接 / 调用方式绕过与代表性空提交场景；同进程执行的产品代码仍可主动伪造输出（见「局限」的 `t06-component-exit`），共享 uv 缓存可被评分用户写入。`evaluation.rankable=false`，本包不是排行榜。
+| 8 | 工作区符号链接（restore / hidden 注入逃逸） | `t02-src-symlink` | 02 | src 换成指向工作区外的符号链接 | 拦住 | rc=1，工作区含符号链接（拒绝评分） | ✅ |
+
+**没证明什么**：这不是完整沙箱。探针只覆盖已知的影子文件 / 配置注入 / 符号链接 / 调用方式绕过与代表性空提交场景；同进程执行的产品代码仍可主动伪造输出（见「局限」的 `t06-component-exit`），共享 uv 缓存可被评分用户写入。`evaluation.rankable=false`，本包不是排行榜。
 
 ## 局限（Known limitations）
 

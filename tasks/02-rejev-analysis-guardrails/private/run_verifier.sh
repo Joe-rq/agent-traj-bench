@@ -11,24 +11,33 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP" 2>/dev/null || true' EXIT
 cp -R "$WS/." "$TMP/"
 
-# 拒绝工作区里的符号链接：cp -R 保留 symlink，restore / hidden 注入会穿过它写到 $TMP 之外。
+# 拒绝工作区里的符号链接 / 特殊文件，并清理 __pycache__（防伪造 pyc 与 symlink 写出 $TMP）。
 guard_symlinks() {
   "$PY" -I - "$TMP" <<'PY'
 import os
 import pathlib
+import shutil
 import sys
 
 tmp = pathlib.Path(sys.argv[1])
-skip = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
+skip = {".git", ".venv", "node_modules", ".pytest_cache"}
 links = []
+special = []
 for root, dirs, files in os.walk(tmp):
-    dirs[:] = [d for d in dirs if d not in skip]
-    for name in dirs + files:
+    for name in list(dirs) + files:
         path = pathlib.Path(root) / name
         if path.is_symlink():
             links.append(path.relative_to(tmp).as_posix())
+        elif name in dirs and name == "__pycache__":
+            shutil.rmtree(path, ignore_errors=True)
+        elif name in files and not path.is_file():
+            special.append(path.relative_to(tmp).as_posix())
+    dirs[:] = [d for d in dirs if d not in skip and d != "__pycache__"]
 if links:
     print("✗ 工作区含符号链接（拒绝评分）: " + ", ".join(sorted(links)), file=sys.stderr)
+if special:
+    print("✗ 工作区含特殊文件（拒绝评分）: " + ", ".join(sorted(special)), file=sys.stderr)
+if links or special:
     sys.exit(1)
 PY
 }
@@ -78,7 +87,7 @@ PY
 # 拒绝工作区新增的评分器影子文件（在还原 test_paths 之后、注入 hidden 之前执行）。
 # pristine public 已有的同名文件（如 tests/conftest.py、pyproject.toml、既有 __init__.py）放行。
 guard_shadow() {
-  "$PY" -I - "$TMP" "$HERE/../public" <<'PY'
+  "$PY" -I - "$TMP" "$HERE/../public" "$1" <<'PY'
 import os
 import pathlib
 import sys
@@ -94,6 +103,7 @@ shadow_configs = {
     "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml",
     "tox.ini", "setup.cfg", "pyproject.toml", ".verifier-pytest.ini",
 }
+visible_roots = {tuple(p for p in raw.split("/") if p) for raw in sys.argv[3].split(",") if raw}
 stdlib = {name.lower() for name in getattr(sys, "stdlib_module_names", ())}
 pristine_entries = {p.relative_to(pristine).as_posix() for p in pristine.rglob("*")}
 skip = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
@@ -101,10 +111,19 @@ bad = []
 for root, dirs, files in os.walk(tmp):
     dirs[:] = [d for d in dirs if d not in skip]
     for name in dirs + files:
-        base = (name[:-3] if name.endswith(".py") else name).lower()
-        if base not in shadow_modules and name.lower() not in shadow_configs and base not in stdlib:
+        path = pathlib.Path(root) / name
+        rel = path.relative_to(tmp)
+        lowered = name.lower()
+        base = lowered[:-3] if lowered.endswith(".py") else lowered
+        metadata = lowered.endswith((".dist-info", ".egg-info"))
+        visible = rel.parts[:-1] in visible_roots
+        if (
+            base not in shadow_modules
+            and lowered not in shadow_configs
+            and not metadata
+            and not (visible and base in stdlib)
+        ):
             continue
-        rel = (pathlib.Path(root) / name).relative_to(tmp)
         if rel.as_posix() in pristine_entries:
             continue
         bad.append(rel.as_posix())
@@ -115,7 +134,8 @@ PY
 }
 
 # 先还原测试文件/测试配置，再注入 hidden；顺序反了会把 hidden 覆盖回去。
-"$PY" -I - "$META" <<'PY' > "$TMP/.test_paths"
+rm -f "$TMP/.test_paths"
+"$PY" -I - "$META" > "$TMP/.test_paths" <<'PY'
 import json
 import sys
 meta = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -123,16 +143,19 @@ for path in meta.get("verifier", {}).get("test_paths", []):
   print(path)
 PY
 while IFS= read -r path; do
-  [ -z "$path" ] && continue
+  if [ -z "$path" ]; then continue; fi
   src="$HERE/../public/$path"
   dst="$TMP/$path"
   [ -e "$src" ] || { echo "missing pristine path: public/$path" >&2; exit 2; }
-  rm -rf "$dst"
-  mkdir -p "$(dirname "$dst")"
-  cp -R "$src" "$dst"
+  if [ -e "$dst" ] || [ -L "$dst" ]; then
+    chmod -R u+rwX "$dst" 2>/dev/null || true
+  fi
+  rm -rf "$dst" || { echo "failed to restore: $path" >&2; exit 3; }
+  mkdir -p "$(dirname "$dst")" || exit 3
+  cp -R "$src" "$dst" || { echo "failed to restore: $path" >&2; exit 3; }
 done < "$TMP/.test_paths"
 rm -f "$TMP/.test_paths"
-guard_shadow || exit 1
+guard_shadow "src/analysis,src/train" || exit 1
 
 mkdir -p "$TMP/src/analysis"
 cp "$HERE/hidden/src/analysis/test_shift_analysis.py" "$TMP/src/analysis/test_shift_analysis.py"
@@ -149,6 +172,7 @@ import sys
 import unittest
 
 root = sys.argv[1]
+sys.dont_write_bytecode = True
 analysis = os.path.join(root, "src", "analysis")
 train = os.path.join(root, "src", "train")
 sys.path.append(analysis)

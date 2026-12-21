@@ -12,24 +12,33 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP" 2>/dev/null || true' EXIT
 cp -R "$WS/." "$TMP/"
 
-# 拒绝工作区里的符号链接：cp -R 保留 symlink，restore / hidden 注入会穿过它写到 $TMP 之外。
+# 拒绝工作区里的符号链接 / 特殊文件，并清理 __pycache__（防伪造 pyc 与 symlink 写出 $TMP）。
 guard_symlinks() {
   "$PY" -I - "$TMP" <<'PY'
 import os
 import pathlib
+import shutil
 import sys
 
 tmp = pathlib.Path(sys.argv[1])
-skip = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache"}
+skip = {".git", ".venv", "node_modules", ".pytest_cache"}
 links = []
+special = []
 for root, dirs, files in os.walk(tmp):
-    dirs[:] = [d for d in dirs if d not in skip]
-    for name in dirs + files:
+    for name in list(dirs) + files:
         path = pathlib.Path(root) / name
         if path.is_symlink():
             links.append(path.relative_to(tmp).as_posix())
+        elif name in dirs and name == "__pycache__":
+            shutil.rmtree(path, ignore_errors=True)
+        elif name in files and not path.is_file():
+            special.append(path.relative_to(tmp).as_posix())
+    dirs[:] = [d for d in dirs if d not in skip and d != "__pycache__"]
 if links:
     print("✗ 工作区含符号链接（拒绝评分）: " + ", ".join(sorted(links)), file=sys.stderr)
+if special:
+    print("✗ 工作区含特殊文件（拒绝评分）: " + ", ".join(sorted(special)), file=sys.stderr)
+if links or special:
     sys.exit(1)
 PY
 }
@@ -48,9 +57,12 @@ while IFS= read -r path; do
   src="$HERE/../public/$path"
   dst="$TMP/$path"
   [ -e "$src" ] || { echo "missing pristine path: public/$path" >&2; exit 2; }
-  rm -rf "$dst"
-  mkdir -p "$(dirname "$dst")"
-  cp -R "$src" "$dst"
+  if [ -e "$dst" ] || [ -L "$dst" ]; then
+    chmod -R u+rwX "$dst" 2>/dev/null || true
+  fi
+  rm -rf "$dst" || { echo "failed to restore: $path" >&2; exit 3; }
+  mkdir -p "$(dirname "$dst")" || exit 3
+  cp -R "$src" "$dst" || { echo "failed to restore: $path" >&2; exit 3; }
 done < "$TMP/.test_paths"
 rm -f "$TMP/.test_paths"
 
@@ -63,14 +75,34 @@ done
 
 LOG="$TMP/.node-tests.log"
 run_node() {
-  if command -v timeout >/dev/null 2>&1; then
-    timeout 600 node "$@"
-  else
-    node "$@"
-  fi
+  "$PY" -I - "$HERE/hidden/run_hidden.mjs" "$TMP" "$LOG" <<'PY'
+import os
+import signal
+import subprocess
+import sys
+
+script, workspace, log_path = sys.argv[1], sys.argv[2], sys.argv[3]
+with open(log_path, "w", encoding="utf-8") as log:
+    proc = subprocess.Popen(
+        ["node", script, workspace],
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+    try:
+        rc = proc.wait(timeout=600)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait()
+        rc = 124
+raise SystemExit(rc)
+PY
 }
 set +e
-run_node "$HERE/hidden/run_hidden.mjs" "$TMP" >"$LOG" 2>&1
+run_node
 rc=$?
 set -e
 cat "$LOG"

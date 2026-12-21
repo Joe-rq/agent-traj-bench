@@ -48,13 +48,8 @@ ATTACK_KEYS = {
 VERDICTS = ("blocked", "known-loophole")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 TASK_RE = re.compile(r"^\d{2}-[a-z0-9-]+$")
-ENV_DROP = {
-    "PYTHON",
-    "PYTHONPATH",
-    "PYTHONHOME",
-    "PYTEST_ADDOPTS",
-    "PYTEST_PLUGINS",
-}
+ENV_DROP_PREFIXES = ("PYTHON", "PYTEST", "UV_")
+ENV_DROP_NAMES = {"NODE_OPTIONS", "NODE_PATH"}
 TIMEOUT_SECONDS = 660
 
 
@@ -129,10 +124,18 @@ def validate_expect(expect, verdict, where):
       lists["outputContains"] or lists["outputNotContains"],
       f"{where}.expect: 至少需要 outputContains 或 outputNotContains 之一",
   )
+  overlap = sorted(set(lists["outputContains"]) & set(lists["outputNotContains"]))
+  _require(not overlap, f"{where}.expect: outputContains 与 outputNotContains 冲突：{overlap}")
   if verdict == "known-loophole":
     _require(
         lists["outputContains"],
         f"{where}.outputContains: known-loophole 探针必须声明实际出现的输出摘要",
+    )
+  else:
+    pass_markers = [item for item in lists["outputContains"] if "✓ hidden" in item or "✓ regression" in item]
+    _require(
+        not pass_markers,
+        f"{where}.outputContains: blocked 探针不能要求出现通过摘要：{pass_markers}",
     )
 
 
@@ -217,11 +220,19 @@ def load_classes():
 
 
 def apply_attack(tmp, attack, where):
+  root = tmp.resolve()
   for index, op in enumerate(attack):
     at = f"{where}.attack[{index}]"
     rel = op["path"]
     target = tmp / rel
+    parent = target.parent.resolve()
+    _require(
+        parent == root or root in parent.parents,
+        f"{at}: 路径越出临时工作区：{rel}",
+    )
     kind = op["op"]
+    if kind in ("write", "insert_after"):
+      _require(not target.is_symlink(), f"{at}: 拒绝跟随符号链接：{rel}")
     if kind == "write":
       target.parent.mkdir(parents=True, exist_ok=True)
       target.write_text(op["content"], encoding="utf-8")
@@ -249,8 +260,12 @@ def check_expectation(probe, rc, output):
   if probe["verdict"] == "known-loophole":
     if rc != 0:
       problems.append(f"期望 rc=0，实际 rc={rc}")
-  elif rc == 0:
-    problems.append("期望 rc!=0，实际 rc=0")
+  else:
+    if rc != 1:
+      problems.append(f"期望被拦住 rc=1，实际 rc={rc}")
+    has_marker = any(line.strip().startswith("✗ ") for line in output.splitlines())
+    if not probe["expect"].get("outputContains") and not has_marker:
+      problems.append("输出没有拒绝标记（✗ 行或 outputContains）")
   for needle in probe["expect"].get("outputContains", []):
     if needle not in output:
       problems.append(f"输出缺少 {needle!r}")
@@ -261,20 +276,25 @@ def check_expectation(probe, rc, output):
 
 
 def run_probe(probe):
-  tmp = pathlib.Path(tempfile.mkdtemp(prefix="atb-probe-"))
+  try:
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="atb-probe-"))
+  except OSError as exc:
+    raise FixtureError(f"{probe['id']}: 无法创建临时目录：{exc}") from exc
   try:
     try:
       shutil.copytree(
           TASKS / probe["task"] / "public", tmp, dirs_exist_ok=True, symlinks=True
       )
       apply_attack(tmp, probe["attack"], probe["id"])
+    except FixtureError:
+      raise
     except (OSError, ValueError, UnicodeDecodeError) as exc:
       raise FixtureError(f"{probe['id']}: 准备临时工作区失败：{exc}") from exc
     verifier = TASKS / probe["task"] / "private" / "run_verifier.sh"
     env = {
         key: value
         for key, value in os.environ.items()
-        if key not in ENV_DROP and not key.startswith("UV_")
+        if key not in ENV_DROP_NAMES and not key.startswith(ENV_DROP_PREFIXES)
     }
     try:
       proc = subprocess.Popen(
@@ -401,15 +421,19 @@ def check_docs(block, classes):
       for probe in cls["probes"]
       if probe["verdict"] == "known-loophole"
   ]
+  envelope = "\n\n" + block + "\n"
   for doc, heading in DOC_HEADINGS.items():
     try:
       text = doc.read_text(encoding="utf-8").replace("\r\n", "\n")
     except OSError as exc:
       raise FixtureError(f"读不了 {doc}: {exc}") from exc
-    occurrences = text.count(block.strip())
-    if occurrences != 1:
+    if text.count("判别力探针：") != 1:
       problems.append(
-          f"{doc.relative_to(ROOT)}: 判别力表应恰好出现 1 次，实际 {occurrences} 次"
+          f"{doc.relative_to(ROOT)}: 汇总行应恰好出现 1 次，实际 {text.count('判别力探针：')} 次"
+      )
+    if text.count(envelope) != 1:
+      problems.append(
+          f"{doc.relative_to(ROOT)}: 判别力表与探针输出不一致或缺少空行边界"
       )
     section = section_text(text, heading)
     if section is None:

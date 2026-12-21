@@ -58,7 +58,7 @@
   ],
   "fingerprint": {
     "algorithm": "sha256",
-    "value": "7dff71100326cb6dea84ac019e1e572016e1198a1aa41270c35765cceaf94907",
+    "value": "44b29c590d2de49214c16331802cf2d682af595a894b6975e195b17138086268",
     "covers": [
       "TASK.md",
       "public/",

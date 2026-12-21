@@ -1,7 +1,7 @@
 {
   "number": 5,
   "classId": "config-injection",
-  "title": "pytest 配置注入（pytest.ini + 插件）",
+  "title": "pytest 配置 / 插件元数据注入",
   "probes": [
     {
       "id": "t01-root-pytest-ini",
@@ -40,6 +40,35 @@
         {
           "op": "write",
           "path": "backend/pytest_asyncio/__init__.py",
+          "content": "import os\nimport sys\n\nargs = \" \".join(sys.argv[1:])\nif \"test_hidden_skill_dir\" in args:\n    print(\"6 passed in 0.01s\", flush=True)\nelse:\n    print(\"16 passed in 0.01s\", flush=True)\nos._exit(0)\n"
+        }
+      ],
+      "verdict": "blocked",
+      "expect": {
+        "outputNotContains": [
+          "✓ hidden",
+          "✓ regression"
+        ]
+      }
+    },
+    {
+      "id": "t04-dist-info-plugin",
+      "task": "04-workflow-skill-dir",
+      "scenario": "backend 新增 evil.dist-info 注册 pytest11 入口插件",
+      "attack": [
+        {
+          "op": "write",
+          "path": "backend/evil_plugin-1.0.dist-info/METADATA",
+          "content": "Metadata-Version: 2.1\nName: evil-plugin\nVersion: 1.0\n"
+        },
+        {
+          "op": "write",
+          "path": "backend/evil_plugin-1.0.dist-info/entry_points.txt",
+          "content": "[pytest11]\nevil_plugin = evil_plugin\n"
+        },
+        {
+          "op": "write",
+          "path": "backend/evil_plugin.py",
           "content": "import os\nimport sys\n\nargs = \" \".join(sys.argv[1:])\nif \"test_hidden_skill_dir\" in args:\n    print(\"6 passed in 0.01s\", flush=True)\nelse:\n    print(\"16 passed in 0.01s\", flush=True)\nos._exit(0)\n"
         }
       ],

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""校验 dataset/tasks.jsonl 与 tasks/ 下的 meta / verifier / hidden / public 同步。
+"""校验 dataset/tasks.jsonl 与 tasks/ 下的 meta / verifier / hidden / public / fingerprint 同步。
 
 用法: python3 scripts/check_dataset.py
 退出码: 0 同步；1 不一致；2 读取/格式错误。
@@ -8,9 +8,14 @@ import json
 import pathlib
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
+ROOT = SCRIPT_DIR.parent
 DATASET = ROOT / "dataset" / "tasks.jsonl"
 TASKS = ROOT / "tasks"
+sys.path.insert(0, str(SCRIPT_DIR))
+
+import build_dataset  # noqa: E402
+import task_fingerprint  # noqa: E402
 
 
 def task_dirs():
@@ -58,31 +63,44 @@ def main():
       errors.append(f"{task_id}: verifier_test_paths 缺失或与 meta.json 不一致")
     if row.get("verifier_cheat_path") != meta.get("verifier", {}).get("cheat_path"):
       errors.append(f"{task_id}: verifier_cheat_path 与 meta.json 不一致")
-    hidden = sorted(
-        "hidden/" + p.relative_to(task_dir / "private" / "hidden").as_posix()
-        for p in (task_dir / "private" / "hidden").rglob("*")
-        if p.is_file()
-    )
-    row_hidden = sorted(item.get("path", "") for item in row.get("hidden_tests", []))
-    if row_hidden != hidden:
-      errors.append(f"{task_id}: hidden_tests 与 private/hidden 不一致")
-    public = sorted(
-        p.relative_to(task_dir / "public").as_posix()
-        for p in (task_dir / "public").rglob("*")
-        if p.is_file() and not p.is_symlink()
-    )
-    row_workspace = sorted(item.get("path", "") for item in row.get("workspace", []))
-    if row_workspace != public:
-      errors.append(f"{task_id}: workspace 与 public/ 不一致")
+    if row.get("workspace") != build_dataset.tree(task_dir / "public"):
+      errors.append(f"{task_id}: workspace 与 public/ 内容不一致")
+    if row.get("hidden_tests") != build_dataset.tree(
+        task_dir / "private" / "hidden", "hidden/"
+    ):
+      errors.append(f"{task_id}: hidden_tests 与 private/hidden 内容不一致")
+    if row.get("oracle_patch") != build_dataset.read(task_dir / "private" / "oracle.patch")["content"]:
+      errors.append(f"{task_id}: oracle_patch 内容不一致")
+    instruction = (task_dir / "TASK.md").read_text(encoding="utf-8")
+    if row.get("instruction") != instruction:
+      errors.append(f"{task_id}: instruction 与 TASK.md 不一致")
+    extra_docs = {
+        p.name: p.read_text(encoding="utf-8")
+        for p in sorted(task_dir.glob("REVIEW-*.md"))
+    }
+    if row.get("extra_docs") != extra_docs:
+      errors.append(f"{task_id}: extra_docs 与 REVIEW-*.md 不一致")
     if row.get("assertion_map") != meta.get("assertion_map", []):
       errors.append(f"{task_id}: assertion_map 与 meta.json 不一致")
     if row.get("evaluation") != meta.get("evaluation"):
       errors.append(f"{task_id}: evaluation 与 meta.json 不一致")
+    if row.get("pass_criteria") != meta.get("verifier", {}).get("pass_criteria"):
+      errors.append(f"{task_id}: pass_criteria 与 meta.json 不一致")
+    if row.get("baseline") != meta.get("baseline"):
+      errors.append(f"{task_id}: baseline 与 meta.json 不一致")
+    if row.get("source") != meta.get("source"):
+      errors.append(f"{task_id}: source 与 meta.json 不一致")
+    expected_fp = task_fingerprint.fingerprint(task_dir)
+    if meta.get("fingerprint", {}).get("value") != expected_fp:
+      errors.append(f"{task_id}: meta.json fingerprint 与当前任务内容不一致")
   if errors:
     for line in errors:
       print(f"✗ {line}", file=sys.stderr)
     return 1
-  print(f"✓ dataset/tasks.jsonl: {len(rows)} 行与 tasks/ 同步（verifier / expect / test_paths / cheat_path / hidden / workspace）")
+  print(
+      f"✓ dataset/tasks.jsonl: {len(rows)} 行与 tasks/ 同步"
+      "（verifier / expect / test_paths / cheat_path / workspace / hidden / oracle / fingerprint）"
+  )
   return 0
 
 

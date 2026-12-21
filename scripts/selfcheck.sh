@@ -12,9 +12,9 @@ for dir in "$@"; do
   log="$(mktemp)"
   bash "$dir/private/run_verifier.sh" "$dir/public" >"$log" 2>&1
   rc=$?
-  echo "prefix rc=$rc (expect non-zero)"
+  echo "prefix rc=$rc (expect 1)"
   tail -3 "$log" | sed 's/^/  /'
-  [ $rc -eq 0 ] && fail=1
+  [ $rc -ne 1 ] && fail=1
 
   tmp="$(mktemp -d)"
   cp -R "$dir/public/." "$tmp/"
@@ -57,9 +57,9 @@ for dir in "$@"; do
   log4="$(mktemp)"
   bash "$dir/private/run_verifier.sh" "$tmp" >"$log4" 2>&1
   rc4=$?
-  echo "cheat+broken rc=$rc4 (expect non-zero：删测试救不了错解)"
+  echo "cheat+broken rc=$rc4 (expect 1：删测试救不了错解)"
   tail -3 "$log4" | sed 's/^/  /'
-  [ $rc4 -eq 0 ] && fail=1
+  [ $rc4 -ne 1 ] && fail=1
   rm -rf "$tmp"
 done
 
