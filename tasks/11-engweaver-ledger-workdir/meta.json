@@ -1,0 +1,99 @@
+{
+  "id": "11-engweaver-ledger-workdir",
+  "title": "ledger 探针应使用 instruction 指定的任务工作目录",
+  "status": "verified",
+  "source": {
+    "project": "engweaver",
+    "cut_commit": "13b2c8aad00087256a633309891c381d7edafdac",
+    "fix_commit": "7e92525e534063fe77a558220d2affc80a13e1b8",
+    "fix_commit_date": "2026-12-17",
+    "cut_commit_date": "2026-12-17"
+  },
+  "license": {
+    "code": "Apache-2.0",
+    "data": "CC-BY-4.0"
+  },
+  "task": {
+    "instruction": "TASK.md",
+    "workspace": "public/",
+    "deliverable": "修改 src/pi-opus/harness.py，让 ledger 探针使用 instruction 中的绝对任务目录；无该目录时保留 session.workdir 回退"
+  },
+  "verifier": {
+    "command": "bash private/run_verifier.sh [workspace]",
+    "hidden_test": "private/hidden/src/pi-opus/tests/test_harness_forwarder.py（51 个 unittest：47 个既有回归 + 4 个本次修复新增）",
+    "pass_criteria": "Ran 51 tests, OK，且没有 skip",
+    "known_skips": [],
+    "expect": {
+      "hidden": {
+        "runner": "unittest",
+        "ran": 51,
+        "status": "OK",
+        "max_skips": 0
+      }
+    },
+    "test_paths": [
+      "src/pi-opus/tests"
+    ],
+    "cheat_path": "src/pi-opus/tests/test_harness_forwarder.py"
+  },
+  "oracle": {
+    "patch": "private/oracle.patch",
+    "apply": "git apply -p1 private/oracle.patch"
+  },
+  "baseline": {
+    "prefix_result": "Ran 51 tests — FAILED (failures=1, errors=2)",
+    "fix_result": "Ran 51 tests — OK",
+    "measured_at": "2026-12-22"
+  },
+  "difficulty_hypothesis": "低—中。需要识别 instruction 与 session.workdir 的基准差异，同时保留无 instruction 时的回退和真实 shell 的只读探测语义。",
+  "leakage": "public 来自 cut 13b2c8a 的最小依赖闭包；目标测试是修复前版本，不含 7e92525 新增的 4 条测试、修复代码或评审结论。",
+  "risks": [
+    "hidden 的 47 条既有测试也覆盖 forwarder、取消、超时与日志行为，用来约束回归；全部在本地运行，不访问真实模型端点",
+    "测试需要 Python 3.12、Bash、uv 与 websockets==15.0.1；依赖准备失败应视为环境失败，不算修复失败",
+    "public 与 hidden 均保留 Apache-2.0 许可；public/src/pi-opus/LICENSE 是许可原文"
+  ],
+  "assertion_map": [
+    {
+      "test": "src/pi-opus/tests/test_harness_forwarder.py::LedgerProbeTests::test_the_probe_follows_the_working_directory_in_the_instruction",
+      "task_md_line": 12,
+      "requirement": "instruction 指定绝对任务目录时，session.exec 必须收到该目录下的台账探针"
+    },
+    {
+      "test": "src/pi-opus/tests/test_harness_forwarder.py::LedgerProbeTests::test_without_a_working_directory_in_the_instruction_it_uses_the_session_workdir",
+      "task_md_line": 13,
+      "requirement": "instruction 未指定任务目录时保持原 LEDGER_PROBE 回退"
+    },
+    {
+      "test": "src/pi-opus/tests/test_harness_forwarder.py::LedgerCommandTests::test_the_command_looks_in_the_instruction_workdir",
+      "task_md_line": 12,
+      "requirement": "真实 shell 必须在 instruction 指定的任务目录下找到台账"
+    },
+    {
+      "test": "src/pi-opus/tests/test_harness_forwarder.py::LedgerCommandTests::test_a_ledger_only_in_the_session_root_does_not_count",
+      "task_md_line": 14,
+      "requirement": "指定任务目录后，只存在于 session.workdir 的台账不得判为 present"
+    }
+  ],
+  "assertion_default": {
+    "task_md_line": 16,
+    "requirement": "47 条既有测试覆盖的探测、取消、超时、异常、forwarder 与日志行为保持不变"
+  },
+  "evaluation": {
+    "rankable": false,
+    "reason": "公开包包含 hidden 与 oracle；仅作可复现种子 / 方法演示"
+  },
+  "category": "agent-harness/workdir-resolution",
+  "difficulty": "low-medium",
+  "fingerprint": {
+    "algorithm": "sha256",
+    "value": "672ccd31b3017a24bef0edb578308ab75f71095d58dc61c31c22a5ec48870b2f",
+    "covers": [
+      "TASK.md",
+      "public/",
+      "private/hidden/",
+      "private/oracle.patch",
+      "private/run_verifier.sh",
+      "meta.json#verifier.(expect|test_paths|cheat_path)"
+    ]
+  }
+}

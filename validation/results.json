@@ -23,8 +23,8 @@
     "release": "本仓库发布的包"
   },
   "patch_check": {
-    "date": "2026-12-21",
-    "method": "把 validation/results.json 引用的每份 agent 补丁打到本仓库 tasks/<id>/public/ 的干净副本上运行加固后的评分器；24 份补丁全部 rc=0，结论与实跑记录一致（2026-12-06 首次；2026-12-21 评分器加固后复跑）。"
+    "date": "2026-12-23",
+    "method": "把 validation/results.json 引用的 agent 补丁打到 tasks/<id>/public/ 的干净副本上复跑评分器；24 份旧补丁在 2026-12-21 全部 rc=0，11 的 run-04 归档补丁在 2026-12-23 同样 rc=0，并与 agent 实际修改后的 harness.py 逐字节一致。所有已记录补丁的复跑结论与有效实跑一致。"
   },
   "metrics": {
     "model": "gpt-6.1-sol",
@@ -107,14 +107,20 @@
           "2": 1.0,
           "3": 1.0
         }
+      },
+      "11-engweaver-ledger-workdir": {
+        "attempts": 1,
+        "passes": 1,
+        "pass_at_1": 1.0,
+        "pass_pow_k": {}
       }
     },
     "aggregate": {
-      "tasks": 9,
+      "tasks": 10,
       "pass_at_1": 1.0,
       "pass_pow_2": 1.0,
       "pass_pow_3": 1.0,
-      "note": "样本不足以排名；pass^k 只作可靠性记录，k 只统计前 k 次 run。"
+      "note": "样本不足以排名；pass^k 只作可靠性记录，k 只统计前 k 次 run。11 仅 1 次有效 run，不参与 pass^2 / pass^3。"
     }
   },
   "held": [],
@@ -651,6 +657,28 @@
         "reasoning_output_tokens": 255
       },
       "notes": "发布包实跑；评分前还原 tests 并按 expect 校验 7/4。"
+    },
+    {
+      "task": "11-engweaver-ledger-workdir",
+      "run": "run-04",
+      "date": "2026-12-23",
+      "package": "release",
+      "result": "pass",
+      "hidden_tests": "Ran 51 tests, OK",
+      "regression": null,
+      "changed_files": [
+        "src/pi-opus/harness.py"
+      ],
+      "changed_lines": 23,
+      "agent_patch": "validation/patches/11-engweaver-ledger-workdir.run-04.patch",
+      "agent_seconds_approx": 94,
+      "usage": {
+        "input_tokens": 238705,
+        "cached_input_tokens": 211601,
+        "output_tokens": 2654,
+        "reasoning_output_tokens": 454
+      },
+      "notes": "发布包首次有效实跑；run-01/02/03 均在 agent 工作前因 Codex routing 失败，rc=3 未评分。agent 只改 harness.py，未改测试；沙箱外 verifier Ran 51 tests, OK。agent 自报公开测试 36 项通过、7 项受沙箱限制报错，沙箱外自测审批未获非交互 runner 放行；最终评分以 verifier 为准。"
     }
   ]
 }

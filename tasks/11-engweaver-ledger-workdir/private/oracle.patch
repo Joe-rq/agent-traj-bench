@@ -1,0 +1,71 @@
+diff --git a/src/pi-opus/harness.py b/src/pi-opus/harness.py
+index cf36872..6dc267e 100644
+--- a/src/pi-opus/harness.py
++++ b/src/pi-opus/harness.py
+@@ -44,6 +44,7 @@ import asyncio
+ import json
+ import os
+ import pathlib
++import re
+ import shlex
+ import shutil
+ import subprocess
+@@ -102,6 +103,10 @@ SKILL = HERE / "skills" / "eng-review"
+ # The skill writes its ledger here (its rule 9). Once a task is over, `solve`
+ # looks for it: a `test -f` that prints one word and reads nothing of the file.
+ LEDGER = "review/constraints.md"
++# A task's instruction can name the directory it is worked in, while the
++# session workdir stays its parent (e.g. `/filesystem`). The probe follows
++# the instruction's directory, falling back to the session workdir.
++INSTRUCTION_WORKDIR = re.compile(r"\bworking in\s+`([^`\n]+)`")
+ LEDGER_PROBE = f"if test -f {shlex.quote(LEDGER)}; then echo present; else echo absent; fi"
+ LEDGER_PROBE_SEC = 15  # the container's own bound on the command
+ # Ours: an evaluator that does not answer at all must not hold up `solve`
+@@ -355,12 +360,35 @@ class Run:
+       await self.on_event(event)
+ 
+ 
++def task_workdir(session: taskbridge.Session) -> str | None:
++  """Returns the absolute working directory the task instruction names, if any."""
++  instruction = getattr(session, "instruction", "")
++  if not isinstance(instruction, str):
++    return None
++  found = INSTRUCTION_WORKDIR.search(instruction)
++  if not found:
++    return None
++  root = found.group(1).strip()
++  if not root.startswith("/") or "\x00" in root:
++    return None
++  return root.rstrip("/") or "/"
++
++
++def ledger_probe(session: taskbridge.Session) -> str:
++  """Returns the read-only command that looks for the ledger in the task's directory."""
++  root = task_workdir(session)
++  if root is None:
++    return LEDGER_PROBE
++  path = f"/{LEDGER}" if root == "/" else f"{root}/{LEDGER}"
++  return f"if test -f {shlex.quote(path)}; then echo present; else echo absent; fi"
++
++
+ async def log_ledger(session: taskbridge.Session) -> str:
+   """Logs whether the review ledger is there once a task is over and its model has answered.
+ 
+-  Asks the task container one read-only question: is `LEDGER` there, relative
+-  to the working directory the agent's tools resolve paths against. Nothing of
+-  the file is read. A cancelled task is not asked. An answer that is neither
++  Asks the task container one read-only question: is `LEDGER` there in the
++  working directory the task instruction names (falling back to the session
++  workdir). Nothing of the file is read. A cancelled task is not asked. An answer that is neither
+   `present` nor `absent`, or that does not come within `LEDGER_WAIT_SEC`, gives
+   `unknown`; whatever goes wrong here is written down and left there, and the
+   task goes on to its own answer. Neither wait runs past the time kept for
+@@ -380,7 +408,7 @@ async def log_ledger(session: taskbridge.Session) -> str:
+       left = session.time_left()
+       wait = LEDGER_WAIT_SEC if left is None else max(0.0, min(LEDGER_WAIT_SEC, left - LEDGER_LOG_SEC))
+       result = await asyncio.wait_for(
+-          session.exec(LEDGER_PROBE, timeout_sec=LEDGER_PROBE_SEC), wait
++          session.exec(ledger_probe(session), timeout_sec=LEDGER_PROBE_SEC), wait
+       )
+       said = str(result.get("output") or "").split()
+       if result.get("exit_code") == 0 and said in (["present"], ["absent"]):

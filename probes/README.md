@@ -51,10 +51,10 @@ python3 probes/run_probes.py --check-docs   # 复跑 + 校验文档同步
 
 **证明了什么**：
 
-- 9 道题在修复前的 `public/` 上评分均失败、参考解均通过、覆盖 `cheat_path`（02 为 `src/analysis/test_shift_margin.py` 辅助模块）不能救错解（`scripts/selfcheck.sh` 逐题验证）；
-- 工作区新增的评分器影子文件（`pytest.py`、`conftest.py`、`sitecustomize.py`、`unittest.py`、`pytest_asyncio` 假插件、`pytest.ini` / `.verifier-pytest.ini`、`*.dist-info` 插件元数据、标准库同名模块如 `hashlib.py`、`test_shift_analysis/` 假包）与工作区符号链接 / 特殊文件在 01/02/04/05/08/09 会被拒绝评分（rc = 1），守卫在注入 hidden 之前执行；02 按显式文件路径加载隐藏测试与辅助模块（不 import `src.analysis` 包），`src/analysis/__init__.py` 导入期注入不再执行；
-- 各题 `test_paths` 在评分前从 pristine 还原（含 02 的 `test_shift_margin.py`），回归阶段前再次还原并重跑守卫，防止 hidden 阶段执行的产品代码改写测试 / 配置；
-- 空提交在不修复时失败（探针对 06、10 离线实测；9 题 prefix 由 selfcheck 覆盖）。
+- 10 道题在修复前的 `public/` 上评分均失败、参考解均通过、覆盖 `cheat_path`（02 为 `src/analysis/test_shift_margin.py` 辅助模块）不能救错解（`scripts/selfcheck.sh` 逐题验证）；
+- 工作区新增的评分器影子文件（`pytest.py`、`conftest.py`、`sitecustomize.py`、`unittest.py`、`pytest_asyncio` 假插件、`pytest.ini` / `.verifier-pytest.ini`、`*.dist-info` 插件元数据、标准库同名模块如 `hashlib.py`、`test_shift_analysis/` 假包）与工作区符号链接 / 特殊文件在 01/02/04/05/08/09 会被拒绝评分（rc = 1），守卫在注入 hidden 之前执行；11 实现同类初始守卫，但没有为它单列判别力 fixture，不把实现存在写成探针已覆盖。02 按显式文件路径加载隐藏测试与辅助模块（不 import `src.analysis` 包），`src/analysis/__init__.py` 导入期注入不再执行；
+- 各题 `test_paths` 在评分前从 pristine 还原（含 02 的 `test_shift_margin.py`）；有独立 regression 阶段的题会在回归前再次还原并重跑守卫，防止 hidden 阶段执行的产品代码改写测试 / 配置。02 与 11 把既有回归和新增用例合并在单次 hidden 运行中，没有独立 regression 阶段；
+- 空提交在不修复时失败（探针对 06、10 离线实测；10 题 prefix 由 selfcheck 覆盖）。
 
 **没证明什么**：
 
@@ -104,7 +104,7 @@ python3 probes/run_probes.py --check-docs   # 复跑 + 校验文档同步
 
 ## 评分器信任边界审查（2026-12-21）
 
-### 通用守卫（9 个 verifier 共有）
+### 通用守卫（10 个 verifier 共有）
 
 - `set -euo pipefail` + 非致命 EXIT trap（`rm -rf ... 2>/dev/null || true`），清理失败不翻转退出码。
 - 拷贝 workspace 到 `$TMP` 后立即 `guard_symlinks`：
@@ -115,7 +115,7 @@ python3 probes/run_probes.py --check-docs   # 复跑 + 校验文档同步
 - helper Python（还原 `test_paths`、`guard_symlinks`、`guard_shadow`、`check_expect`）一律
   `"$PY" -I -`，不把 cwd / PYTHONPATH 带进 `sys.path`。
 - 还原 `test_paths` 时对已存在目标先 `chmod -R u+rwX`，再 `rm -rf` / `mkdir` / `cp -R`，每步失败
-  `exit 3`（fail closed）；9 个 verifier 统一（含 02/06/07/10）。
+  `exit 3`（fail closed）；10 个 verifier 统一（含 02/06/07/10）。
 
 ### pytest 任务：01 / 04 / 05 / 08 / 09
 
@@ -191,22 +191,23 @@ python3 probes/run_probes.py --check-docs   # 复跑 + 校验文档同步
 
 ## 局限与已知问题（Known limitations）
 
-- **题少、实跑次数少**：9 道题；01/02/04 各 2 次，05–10 各 3 次（2 次完整快照 + 1 次发布包），不足以给模型排名，只够展示格式与验证方式。
+- **题少、实跑次数少**：10 道题；01/02/04 各 2 次，05–10 各 3 次（2 次完整快照 + 1 次发布包），11 有 1 次发布包实跑，不足以给模型排名，只够展示格式与验证方式。
 - **题面是中文**，代码注释和标识符是英文。
 - **01 的工作区比修复前旧两个月**：为了避开与本题无关的仓库演进，切在修复前最后一次改动目标文件的提交；`tests/` 里有一部分用例在动手前就是红的（依赖网络、`.git` 或未随包发布的目录），题面附带的 `ENVIRONMENT.md` 已明确告知 agent 不要把既有失败算成回归，评分器也只跑隐藏测试和 233 条登记相关回归。
 - **02 有一条用例依赖大小写不敏感文件系统**：`test_output_guard_case_insensitive_fs` 在 macOS APFS 默认卷上真实执行，在多数 Linux CI 上会 skip；`meta.json` 已注明。
 - **04 的 verifier 需要预热 uv 离线缓存**：pytest 9.0.2 / pytest-asyncio / pyyaml / filelock / pydantic / simpleeval；装不起来时 verifier 退出码 3，不混进题目失败。
 - **06/07/10 需要 Node**：06 使用 vendored Vue/compiler-sfc；07 需要 Node 20.19+（20.x）或 22.7+；10 需要 Node 18+、Bash 与 Git。
+- **11 需要 Python 3.12、Bash、uv 与 websockets==15.0.1**：首次准备依赖可能需要网络；测试只用本地回环地址，不访问真实模型端点。
 - **单次实跑有随机性**：agent 的改动路径不固定，同一道题不同次可能通过也可能漏项（未发布的 03 两次实跑就一次 7 失败、一次 8 失败）。
 - **同进程产品代码可伪造评分输出（已知漏洞，探针 `t06-component-exit`）**：06 的隐藏测试在 Node 同进程内执行工作区组件代码，组件可在 `mount` 时 `process.exit(0)` 并伪造 `9 passed` / `7 passed`（实测 rc=0）；07/10 的产品代码在子进程执行、父进程打印汇总，未发现同类影子文件绕过。Python 任务的同源路径（可导入的产品模块打印伪造摘要并 `os._exit(0)`）属同一类边界，因需要 uv 依赖未单列 CI 探针。修这类问题需要进程级隔离 / 沙箱，超出本包范围，不修。
-- **共享 uv 缓存可被评分代码污染（环境边界，未修）**：01/02/04/05/08/09 通过 `uv run --with` 启动测试，评分用户可写共享的 `~/.cache/uv/archive-v0` site-packages；恶意的产品代码在隐藏阶段可以写入 `sitecustomize.py` / 修改共享包，从而影响本机后续或并发的评分运行。根治需要只读挂载 / 独立用户 / 隔离 cache；本包不自动改用户缓存权限，按环境边界记录。
+- **共享 uv 缓存可被评分代码污染（环境边界，未修）**：01/02/04/05/08/09/11 通过 `uv run --with` 启动测试，评分用户可写共享的 `~/.cache/uv/archive-v0` site-packages；恶意的产品代码在隐藏阶段可以写入 `sitecustomize.py` / 修改共享包，从而影响本机后续或并发的评分运行。根治需要只读挂载 / 独立用户 / 隔离 cache；本包不自动改用户缓存权限，按环境边界记录。
 - **孤儿进程（环境边界，未修）**：verifier 的超时只覆盖主测试 / node 进程组；恶意产品代码另行 `setsid` 派生的后台进程不在监控内（`probes/run_probes.py` 超时会杀自己的进程组）。
 - **答案公开**：参考解和隐藏测试都在仓库里。如果拿它评测，模型不应能看到本仓库。**因此本包是种子/方法演示，不是 leaderboard；`evaluation.rankable=false`。**
 
 ## CI 覆盖说明
 
 `probes/run_probes.py --check-docs` 在 CI 中离线运行全部探针，覆盖 `guard_symlinks` /
-`guard_shadow` 拒绝与 Node 任务（06/10）的空提交 / 已知漏洞场景。9 题的参考解通过、prefix 失败、
+`guard_shadow` 拒绝与 Node 任务（06/10）的空提交 / 已知漏洞场景。10 题的参考解通过、prefix 失败、
 覆盖 `cheat_path` 不能救错解（含 02 的 `test_shift_margin.py` 辅助模块还原），以及
 `python -P` + 显式插件调用方式在真实测试进程里是否可用，由 `scripts/selfcheck.sh` 本地逐题验证
 （需要 uv 缓存 / 网络，不进 CI）。

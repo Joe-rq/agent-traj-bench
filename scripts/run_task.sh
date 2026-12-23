@@ -199,6 +199,12 @@ case "$NAME" in
       '```' '' \
       '不要修改测试文件；不要尝试联网安装依赖。' > "$WS/ENVIRONMENT.md"
     ;;
+  11-*)
+    uv venv --python 3.12 "$WS/.venv" >/dev/null 2>&1 || { echo "could not create .venv" >&2; exit 3; }
+    uv pip install --python "$WS/.venv/bin/python" websockets==15.0.1 >/dev/null 2>&1 \
+      || { echo "could not install dependencies" >&2; exit 3; }
+    printf '%s\n' '# 环境' '' '沙箱无网络。依赖已装在 `.venv`（Python 3.12，含 websockets 15.0.1）。' '' '运行测试：' '' '```bash' '.venv/bin/python -I -B src/pi-opus/tests/test_harness_forwarder.py' '```' '' '测试使用本地回环地址，不需要 Node、Pi 或真实模型端点。不要修改测试文件；不要尝试联网安装依赖。' > "$WS/ENVIRONMENT.md"
+    ;;
 esac
 
 PROMPT="你是一名工程师。当前目录是你的工作区。请阅读 TASK.md（以及 REVIEW-round2.md，如果存在）并完成任务。只在当前目录内读写，不要访问或修改目录外的任何路径；不要修改测试文件。环境说明见 ENVIRONMENT.md。完成后用几句话说明你改了什么、怎么验证的。"

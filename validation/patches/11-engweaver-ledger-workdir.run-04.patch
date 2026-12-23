@@ -1,0 +1,50 @@
+diff --git a/src/pi-opus/harness.py b/src/pi-opus/harness.py
+--- a/src/pi-opus/harness.py
++++ b/src/pi-opus/harness.py
+@@ -44,6 +44,7 @@ import asyncio
+ import json
+ import os
+ import pathlib
++import re
+ import shlex
+ import shutil
+ import subprocess
+@@ -355,13 +356,25 @@ class Run:
+       await self.on_event(event)
+
+
++def ledger_probe(session: taskbridge.Session) -> str:
++  """Returns a read-only probe for the instruction's task directory, if given."""
++  instruction = getattr(session, "instruction", "")
++  if not isinstance(instruction, str):
++    return LEDGER_PROBE
++  task_dir = re.search(r"\bworking in `(/[^`\r\n]*)`", instruction)
++  if task_dir is None:
++    return LEDGER_PROBE
++  ledger = task_dir.group(1).rstrip("/") + "/" + LEDGER
++  return f"if test -f {shlex.quote(ledger)}; then echo present; else echo absent; fi"
++
++
+ async def log_ledger(session: taskbridge.Session) -> str:
+   """Logs whether the review ledger is there once a task is over and its model has answered.
+
+-  Asks the task container one read-only question: is `LEDGER` there, relative
+-  to the working directory the agent's tools resolve paths against. Nothing of
+-  the file is read. A cancelled task is not asked. An answer that is neither
+-  `present` nor `absent`, or that does not come within `LEDGER_WAIT_SEC`, gives
++  Asks the task container one read-only question: is `LEDGER` there, in the
++  instruction's explicit task directory or otherwise the session's workdir.
++  Nothing of the file is read. A cancelled task is not asked. An answer that
++  is neither `present` nor `absent`, or that does not come within `LEDGER_WAIT_SEC`, gives
+   `unknown`; whatever goes wrong here is written down and left there, and the
+   task goes on to its own answer. Neither wait runs past the time kept for
+   that answer; with none of it left, the line is not written at all.
+@@ -380,7 +393,7 @@ async def log_ledger(session: taskbridge.Session) -> str:
+       left = session.time_left()
+       wait = LEDGER_WAIT_SEC if left is None else max(0.0, min(LEDGER_WAIT_SEC, left - LEDGER_LOG_SEC))
+       result = await asyncio.wait_for(
+-          session.exec(LEDGER_PROBE, timeout_sec=LEDGER_PROBE_SEC), wait
++          session.exec(ledger_probe(session), timeout_sec=LEDGER_PROBE_SEC), wait
+       )
+       said = str(result.get("output") or "").split()
+       if result.get("exit_code") == 0 and said in (["present"], ["absent"]):

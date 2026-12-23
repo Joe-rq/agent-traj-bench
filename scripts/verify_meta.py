@@ -29,7 +29,9 @@ def hidden_test_ids(task: pathlib.Path):
     for raw in path.read_text(encoding="utf-8").splitlines():
       class_match = CLASS_RE.match(raw)
       if class_match:
-        current_class, class_indent = class_match.group(2), len(class_match.group(1))
+        # Only top-level test classes own IDs; local classes inside a test do not.
+        if len(class_match.group(1)) == 0:
+          current_class, class_indent = class_match.group(2), 0
         continue
       def_match = DEF_RE.match(raw)
       if not def_match:
