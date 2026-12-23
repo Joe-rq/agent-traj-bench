@@ -1,16 +1,16 @@
 # agent-traj-bench
 
-从真实 AI 编程轨迹里切出来的可验证修复任务。每道题来自一次真实的「AI 写错 → 评审指出 → 修复」：工作区是修复前的代码，隐藏测试取自修复提交，另附参考解。种子集，目前 9 道题。
+从真实 AI 编程轨迹里切出来的可验证修复任务。每道题来自一次真实的「AI 写错 → 评审指出 → 修复」：工作区是修复前的代码，隐藏测试取自修复提交，另附参考解。种子集，目前 10 道题。
 
 公开包定位为**可复现种子 / 方法演示**：`evaluation.rankable=false`，hidden 与 oracle 都在包里，不能用于模型排名。
 
-Verifiable repair tasks mined from real AI coding sessions. Each task ships a pre-fix workspace, the hidden tests from the real fix commit, a reference patch, and a verifier. Seed set: 9 tasks. Public seed only: hidden tests and oracle are included, so `evaluation.rankable=false`.
+Verifiable repair tasks mined from real AI coding sessions. Each task ships a pre-fix workspace, the hidden tests from the real fix commit, a reference patch, and a verifier. Seed set: 10 tasks. Public seed only: hidden tests and oracle are included, so `evaluation.rankable=false`.
 
 ## 不是什么
 
-- 不是模型排行榜。只有 9 道题、实跑次数有限，单次结果有随机性。
+- 不是模型排行榜。只有 10 道题、实跑次数有限，单次结果有随机性。
 - 不是「猜谜」。隐藏测试和参考解都放在仓库里，题面写明了要修什么；「隐藏」靠评分时才把测试注入工作区来保证，不靠保密。
-- 不是匿名数据。题面和代码来自作者自己的项目（alpha-lab、ReJev、agent-flow-lite、AI-Role-Playing-Chat-Platform、harness-lab），许可见下。
+- 不是匿名数据。题面和代码来自作者自己的项目（alpha-lab、ReJev、agent-flow-lite、AI-Role-Playing-Chat-Platform、harness-lab、engweaver），许可见下。
 
 ## 快速开始
 
@@ -62,6 +62,7 @@ bash scripts/run_task.sh tasks/02-rejev-analysis-guardrails run-01
 | `08-workflow-uuid-template` | 工作流模板不识别带连字符的节点 ID | 后端模板/工作流 | 低 | 5 | 1 | 4 failed, 1 passed |
 | `09-workflow-condition-compat` | contains 表达式与历史条件边兼容性 | 后端表达式/工作流 | 中低 | 7 | 9 | 5 failed, 2 passed |
 | `10-harness-req-hook-bypass` | 无活跃 REQ 时代码修改被 hook 放行 | 治理 hook/权限边界 | 低 | 7 | 4 | 4 failed, 3 passed |
+| `11-engweaver-ledger-workdir` | ledger 探针应使用 instruction 指定的任务工作目录 | agent harness/路径解析 | 低—中 | 51 | — | 1 failed, 2 errors |
 
 每题的环境依赖见 `private/run_verifier.sh` 原文；`run_task.sh` 会给 agent 预装同样的依赖。
 
@@ -73,7 +74,7 @@ bash scripts/run_task.sh tasks/02-rejev-analysis-guardrails run-01
 
 **证明了什么**：
 
-- 9 道题在修复前 `public/` 上评分均失败、参考解均通过、覆盖 `cheat_path`（02 为 `src/analysis/test_shift_margin.py` 辅助模块）不能救错解（`scripts/selfcheck.sh` 逐题验证）；
+- 10 道题在修复前 `public/` 上评分均失败、参考解均通过、覆盖 `cheat_path`（02 为 `src/analysis/test_shift_margin.py` 辅助模块）不能救错解（`scripts/selfcheck.sh` 逐题验证）；
 - 工作区新增的评分器影子文件 / 配置 / 插件元数据 / 标准库同名模块与符号链接 / 特殊文件会被拒绝评分（rc = 1），守卫在注入 hidden 之前执行；hidden 后、regression 前重新还原 `test_paths` 并重跑守卫；空提交与改测试救不了错解。
 
 **没证明什么**：
@@ -83,7 +84,7 @@ bash scripts/run_task.sh tasks/02-rejev-analysis-guardrails run-01
 
 ## 实跑与复测
 
-`validation/results.json` 记录 24 次干净 agent 实跑（未发布完整快照 / 本仓库发布包、结果、改动文件、token 用量与人工评语），含每题 `metrics`（attempts / passes / pass@1 / pass^k）与 `held`（0 pass 的新题不直接发布）。`validation/patches/` 是改动原文，不依赖实跑环境；2026-12-21 评分器加固后，`results.json` 引用的 24 份补丁在干净副本上全部复跑，结论不变。这些补丁也说明评分器不只认参考解：01 的 agent 解与参考解差 31 行，02 差 104 行，都通过了。
+`validation/results.json` 记录 25 次干净 agent 实跑（未发布完整快照 / 本仓库发布包、结果、改动文件、token 用量与人工评语），含每题 `metrics`（attempts / passes / pass@1 / pass^k）与 `held`（0 pass 的新题不直接发布）。`validation/patches/` 是改动原文，不依赖实跑环境；2026-12-21 评分器加固后，24 份旧补丁在干净副本上全部复跑通过，2026-12-23 新增的 11 run-04 归档补丁也独立复跑通过，且与 agent 实际修改后的文件一致。这些补丁也说明评分器不只认参考解：01 的 agent 解与参考解差 31 行，02 差 104 行，都通过了。11 的 run-04 是发布包首次有效实跑；run-01/02/03 均在 agent 工作前因 Codex routing 失败，rc=3 未评分，不计入上述 25 次记录。
 
 ## 数据集
 
@@ -132,13 +133,13 @@ docs/
 
 ## 来源与许可
 
-代码（`scripts/`、`probes/`、`tasks/*/public`、`tasks/*/private`）采用 MIT；题面、`meta.json`、`validation/`、`dataset/` 采用 CC BY 4.0。逐题来源项目、切点与修复提交见 [`docs/sources.md`](docs/sources.md)；详见 [`LICENSE`](LICENSE) 与 [`LICENSE-DATA`](LICENSE-DATA)。所有来源项目均为作者本人的项目；06 已由作者确认可按 MIT 发布。
+代码（`scripts/`、`probes/`、`tasks/*/public`、`tasks/*/private`）默认采用 MIT；`11-engweaver-ledger-workdir` 的源码与测试采用 Apache-2.0，许可原文随 `public/src/pi-opus/LICENSE` 携带。题面、`meta.json`、`validation/`、`dataset/` 采用 CC BY 4.0。逐题来源项目、切点与修复提交见 [`docs/sources.md`](docs/sources.md)；详见 [`LICENSE`](LICENSE) 与 [`LICENSE-DATA`](LICENSE-DATA)。所有来源项目均为作者本人的项目；06 已由作者确认可按 MIT 发布。
 
 ## 局限与已知问题（Known limitations）
 
-- **不是排行榜，答案公开**：9 道题、实跑次数有限，单次结果有随机性；隐藏测试和参考解都在仓库里，`evaluation.rankable=false`。
+- **不是排行榜，答案公开**：10 道题、实跑次数有限，单次结果有随机性；隐藏测试和参考解都在仓库里，`evaluation.rankable=false`。
 - **同进程产品代码可伪造评分输出（已知漏洞，探针 `t06-component-exit`）**：06 的隐藏测试在 Node 同进程内执行工作区组件代码，组件可在 `mount` 时 `process.exit(0)` 并伪造 `9 passed` / `7 passed`（实测 rc=0）；07/10 的产品代码在子进程执行、父进程打印汇总，未发现同类影子文件绕过。Python 任务的同源路径（可导入的产品模块打印伪造摘要并 `os._exit(0)`）属同一类边界，因需要 uv 依赖未单列 CI 探针。修这类问题需要进程级隔离 / 沙箱，超出本包范围，不修；详见 [`probes/README.md`](probes/README.md)。
-- **共享 uv 缓存可被评分代码污染（环境边界，未修）**：01/02/04/05/08/09 通过 `uv run --with` 启动测试，评分用户可写共享的 `~/.cache/uv/archive-v0` site-packages；恶意的产品代码在隐藏阶段可以写入 `sitecustomize.py` / 修改共享包，从而影响本机后续或并发的评分运行。根治需要只读挂载 / 独立用户 / 隔离 cache；本包不自动改用户缓存权限，按环境边界记录。
+- **共享 uv 缓存可被评分代码污染（环境边界，未修）**：01/02/04/05/08/09/11 通过 `uv run --with` 启动测试，评分用户可写共享的 `~/.cache/uv/archive-v0` site-packages；恶意的产品代码在隐藏阶段可以写入 `sitecustomize.py` / 修改共享包，从而影响本机后续或并发的评分运行。根治需要只读挂载 / 独立用户 / 隔离 cache；本包不自动改用户缓存权限，按环境边界记录。
 - **题面是中文**；完整 Known limitations（01 旧工作区、02 大小写不敏感用例、04 uv 缓存预热、06/07/10 Node 版本、单次实跑随机性、孤儿进程等）见 [`probes/README.md`](probes/README.md)。
 
 ## 未发布的一道题

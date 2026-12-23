@@ -9,5 +9,6 @@
 - 08：来源项目 `agent-flow-lite`，切点 `66fed47`（2026-02-12），修复提交 `7b94e27`（2026-02-12）。
 - 09：来源项目 `agent-flow-lite`，切点 `4f91ed8`（2026-02-12），修复提交 `02bddc7`（2026-02-12）。
 - 10：来源项目 `harness-lab`，切点 `375e3ed`（2026-03-29），修复提交 `49573d1`（2026-03-29）。
+- 11：来源项目 `engweaver`，切点 `13b2c8aad00087256a633309891c381d7edafdac`（2026-12-17，即修复提交的父提交），修复提交 `7e92525e534063fe77a558220d2affc80a13e1b8`（2026-12-17）。
 
-代码（`scripts/`、`probes/`、`tasks/*/public`、`tasks/*/private`）采用 MIT；题面、`meta.json`、`validation/`、`dataset/` 采用 CC BY 4.0。详见 [`LICENSE`](../LICENSE) 与 [`LICENSE-DATA`](../LICENSE-DATA)。所有来源项目均为作者本人的项目；06 已由作者确认可按 MIT 发布。
+代码（`scripts/`、`probes/`、`tasks/*/public`、`tasks/*/private`）默认采用 MIT；11 的源码与测试采用 Apache-2.0，许可原文包含在该题 `public/src/pi-opus/LICENSE`。题面、`meta.json`、`validation/`、`dataset/` 采用 CC BY 4.0。详见 [`LICENSE`](../LICENSE) 与 [`LICENSE-DATA`](../LICENSE-DATA)。所有来源项目均为作者本人的项目；06 已由作者确认可按 MIT 发布。

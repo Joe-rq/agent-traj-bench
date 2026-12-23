@@ -1,5 +1,7 @@
 ---
-license: cc-by-4.0
+license: other
+license_name: mixed-mit-apache-2.0-cc-by-4.0
+license_link: https://github.com/Joe-rq/agent-traj-bench/blob/main/LICENSE-DATA
 task_categories:
   - text-generation
 tags:
@@ -20,9 +22,9 @@ pretty_name: agent-traj-bench (seed set)
 
 Verifiable repair tasks mined from real agent sessions. Each row carries a pre-fix workspace, the hidden tests from the real fix commit, and a reference patch.
 
-**这是种子集：目前 9 道题；01/02/04 各 2 次干净 agent 实跑，05–10 各 3 次（2 次完整快照 + 1 次发布包）。** 它足以说明题的格式和验证方式，不足以给模型排名。数据集带 `evaluation.rankable=false`；hidden 与 oracle 都在行里，公开答案与可排名不可兼得。
+**这是种子集：目前 10 道题；01/02/04 各 2 次干净 agent 实跑，05–10 各 3 次（2 次完整快照 + 1 次发布包），11 有 1 次发布包实跑。** 它足以说明题的格式和验证方式，不足以给模型排名。数据集带 `evaluation.rankable=false`；hidden 与 oracle 都在行里，公开答案与可排名不可兼得。
 
-**Seed set: 9 tasks; 2 clean-agent runs each for 01/02/04, and 3 each for 05–10 (2 full-snapshot + 1 release).** Enough to show the format; not enough to rank models. `evaluation.rankable=false`: hidden tests and oracle are in each row, so this public set is not a leaderboard.
+**Seed set: 10 tasks; 2 clean-agent runs each for 01/02/04, 3 each for 05–10 (2 full-snapshot + 1 release), and 1 release run for 11.** Enough to show the format; not enough to rank models. `evaluation.rankable=false`: hidden tests and oracle are in each row, so this public set is not a leaderboard.
 
 ## 一行一题
 
@@ -47,7 +49,7 @@ Verifiable repair tasks mined from real agent sessions. Each row carries a pre-f
 | `validation` | 干净 agent 的实跑记录；`agent_patch` 是改动原文 |
 | `metrics` | 该题的 attempts / passes / pass@1 / pass^k；样本不足时为 null |
 | `source` | 来源项目、切点与修复提交 |
-| `license` | 代码 MIT，数据 CC BY 4.0 |
+| `license` | 代码默认 MIT；11 为 Apache-2.0；数据为 CC BY 4.0 |
 
 ## 加载
 
@@ -87,6 +89,6 @@ for f in rows[0]["workspace"]:
 
 - 题目少，每题的实跑次数也少，单次结果有随机性。
 - 题面是中文。
-- 各题的环境依赖见 `verifier` 原文；01/04/05/08/09 需要 Python 3.11，02 需要 Python 3.12 与 numpy，06/07/10 需要 Node（07 为 20.19+/22.7+）。
+- 各题的环境依赖见 `verifier` 原文；01/04/05/08/09 需要 Python 3.11，02 需要 Python 3.12 与 numpy，11 需要 Python 3.12、Bash 与 websockets==15.0.1，06/07/10 需要 Node（07 为 20.19+/22.7+）。
 - **同进程产品代码可伪造评分输出（已知漏洞，探针 `t06-component-exit`）**：06 的隐藏测试在 Node 同进程内执行工作区组件代码，组件可在 `mount` 时 `process.exit(0)` 并伪造 `9 passed` / `7 passed`（实测 rc=0）；Python 任务的同源路径（可导入的产品模块打印伪造摘要并 `os._exit(0)`）属同一类边界，未单列 CI 探针。修这类问题需要进程级隔离 / 沙箱，超出本包范围，不修。
 - **共享 uv 缓存可被评分代码污染（环境边界，未修）**：通过 `uv run --with` 启动测试时，评分用户可写共享 `~/.cache/uv/archive-v0` site-packages，恶意的产品代码可在隐藏阶段写入 `sitecustomize.py` / 修改共享包，影响后续或并发运行；根治需要只读挂载 / 独立用户 / 隔离 cache。

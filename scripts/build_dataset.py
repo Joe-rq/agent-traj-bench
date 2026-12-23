@@ -61,7 +61,7 @@ def row(task_dir, runs, metrics):
       "validation": runs,
       "metrics": metrics,
       "source": meta["source"],
-      "license": LICENSE,
+      "license": meta.get("license", LICENSE),
   }
 
 

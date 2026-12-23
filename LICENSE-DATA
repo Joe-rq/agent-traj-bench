@@ -11,5 +11,11 @@ You are free to share and adapt this material for any purpose, including
 commercially, as long as you give appropriate credit, provide a link to the
 license, and indicate if changes were made.
 
-The code in this repository — `scripts/` and everything under `tasks/*/public/`
-and `tasks/*/private/` — is licensed under the MIT License; see `LICENSE`.
+除 `11-engweaver-ledger-workdir` 外，本仓库代码——`scripts/`、`tasks/*/public/` 与
+`tasks/*/private/`——采用 MIT License，见 `LICENSE`。11 的源码与测试采用
+Apache License 2.0，许可原文见该题 `public/src/pi-opus/LICENSE`。
+
+Except for `11-engweaver-ledger-workdir`, the code in this repository — `scripts/`
+and everything under `tasks/*/public/` and `tasks/*/private/` — is licensed under
+the MIT License; see `LICENSE`. The source code and tests of task 11 are licensed
+under Apache License 2.0; see `public/src/pi-opus/LICENSE` within that task.
